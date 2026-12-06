@@ -243,33 +243,111 @@ function updateListMask() {
 
 listElement.addEventListener('scroll', updateListMask, {passive: true});
 
+/* ── Starred wave ──────────────────────────────────────── */
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const meterElement = waveElement.closest('.px-meter');
+const meterSvg = document.createElementNS(SVG_NS, 'svg');
+meterSvg.setAttribute('height', '36');
+meterSvg.setAttribute('width', '100%');
+meterSvg.setAttribute('aria-hidden', 'true');
+meterSvg.setAttribute('focusable', 'false');
+const meterActive = document.createElementNS(SVG_NS, 'path');
+meterActive.setAttribute('class', 'px-wave-active');
+const meterTrack = document.createElementNS(SVG_NS, 'line');
+meterTrack.setAttribute('class', 'px-wave-track');
+const meterStop = document.createElementNS(SVG_NS, 'circle');
+meterStop.setAttribute('class', 'px-wave-stop');
+meterStop.setAttribute('r', '4');
+meterSvg.append(meterActive, meterTrack, meterStop);
+waveElement.append(meterSvg);
+
+let meterRatio = 0;
+let meterDisplay = 0;
+let meterPhase = 0;
+let meterFlat = 0;
+let meterWidth = 600;
+let meterFrame = 0;
+let meterVisible = true;
+const calmQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+let meterCalm = calmQuery.matches;
+
+function measureMeter() {
+  meterWidth = Math.max(140, waveElement.clientWidth || 600);
+  meterSvg.setAttribute('viewBox', `0 0 ${meterWidth} 36`);
+  drawMeter();
+}
+
+function drawMeter() {
+  const mid = 18;
+  const end = Math.max(0, meterWidth * meterDisplay - 5);
+  const amplitude = 7 * Math.min(1, end / 46) * (1 - meterFlat);
+  let d = '';
+  if (end > 2) {
+    d = `M 5 ${mid}`;
+    for (let x = 5; x <= end; x += 2) {
+      d += ` L ${x.toFixed(1)} ${(
+        mid +
+        amplitude * Math.sin(x / 8.5 + meterPhase)
+      ).toFixed(2)}`;
+    }
+  }
+  meterActive.setAttribute('d', d);
+  meterActive.style.opacity = end > 2 ? '1' : '0';
+
+  const from = Math.min(meterWidth - 5, end + 14);
+  meterTrack.setAttribute('x1', from);
+  meterTrack.setAttribute('x2', meterWidth - 5);
+  meterTrack.setAttribute('y1', mid);
+  meterTrack.setAttribute('y2', mid);
+  meterTrack.style.opacity = from < meterWidth - 8 ? '1' : '0';
+
+  meterStop.setAttribute('cx', meterWidth - 5);
+  meterStop.setAttribute('cy', mid);
+  meterStop.style.opacity = meterDisplay > 0 ? '1' : '0.35';
+}
+
+function meterTick() {
+  meterFrame = 0;
+  if (!meterVisible) return;
+  if (!meterCalm) meterPhase -= 0.055;
+  meterDisplay += (meterRatio - meterDisplay) * (meterCalm ? 1 : 0.11);
+  meterFlat +=
+    ((meterRatio >= 1 ? 1 : 0) - meterFlat) * (meterCalm ? 1 : 0.06);
+  drawMeter();
+  if (!meterCalm || Math.abs(meterRatio - meterDisplay) > 0.001) {
+    meterFrame = window.requestAnimationFrame(meterTick);
+  }
+}
+
+function wakeMeter() {
+  if (meterFrame === 0 && meterVisible) {
+    meterFrame = window.requestAnimationFrame(meterTick);
+  }
+}
+
+if ('ResizeObserver' in window) {
+  new ResizeObserver(measureMeter).observe(waveElement);
+}
+if ('IntersectionObserver' in window) {
+  new IntersectionObserver((entries) => {
+    meterVisible = entries.some((entry) => entry.isIntersecting);
+    wakeMeter();
+  }).observe(waveElement);
+}
+calmQuery.addEventListener('change', (event) => {
+  meterCalm = event.matches;
+  wakeMeter();
+});
+
 function renderMeter() {
   const total = allLinks().length;
   const starred = starredLinks().length;
-  const ratio = total > 0 ? starred / total : 0;
-  const width = 300;
-  const height = 36;
-  const amplitude = 5;
-  const waves = 3;
-  const yAt = (x) =>
-    height / 2 + Math.sin((x / width) * Math.PI * 2 * waves) * amplitude;
-
-  const steps = 120;
-  const points = [];
-  for (let index = 0; index <= steps; index += 1) {
-    const x = (index / steps) * width;
-    points.push(`${index === 0 ? 'M' : 'L'}${x.toFixed(2)} ${yAt(x).toFixed(2)}`);
-  }
-  const path = points.join(' ');
-  const offset = (100 - ratio * 100).toFixed(2);
-  const stopX = (ratio * width).toFixed(2);
-  const stopY = yAt(ratio * width).toFixed(2);
-
-  waveElement.innerHTML = `<svg width="100%" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-    <path class="px-wave-track" d="${path}" fill="none" pathLength="100" vector-effect="non-scaling-stroke"/>
-    <path class="px-wave-active" d="${path}" fill="none" pathLength="100" vector-effect="non-scaling-stroke" style="stroke-dasharray:100;stroke-dashoffset:${offset}"/>
-    ${ratio > 0 ? `<circle class="px-wave-stop" cx="${stopX}" cy="${stopY}" r="4"/>` : ''}
-  </svg>`;
+  meterRatio = total > 0 ? starred / total : 0;
+  meterElement?.setAttribute(
+    'aria-valuenow',
+    String(Math.round(meterRatio * 100)),
+  );
 
   meterNote.textContent =
     total === 0 || starred === 0
@@ -277,6 +355,8 @@ function renderMeter() {
       : starred === total
         ? tr('meter.all', {n: starred})
         : tr('meter.some', {n: starred, total});
+
+  wakeMeter();
 }
 
 /* ── Activity heatmap ──────────────────────────────────── */
@@ -881,6 +961,7 @@ media.addEventListener('change', () => {
 
 installShapes(root);
 hydrateIcons();
+measureMeter();
 renderAll();
 updateClock();
 window.setInterval(updateClock, 1000);

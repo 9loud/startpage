@@ -195,8 +195,8 @@ check(
   ),
 );
 check(
-  'settings has three tabs',
-  (await page.locator('#settings-nav .px-nav-button').count()) === 3,
+  'settings has four tabs',
+  (await page.locator('#settings-nav .px-nav-button').count()) === 4,
 );
 const nameInput = page.locator('#settings-main [data-link-text]').first();
 await nameInput.fill('Draft rename');
@@ -296,6 +296,39 @@ check(
 );
 await page.screenshot({path: `${OUT}/qa-settings-data.png`});
 
+/* About tab + terminal easter egg */
+await page.locator('#settings-nav [data-tab="about"]').click();
+await page.waitForTimeout(250);
+const about = await page.evaluate(() => ({
+  repo: document.querySelector('#settings-main .px-about-link')?.href ?? '',
+  chips: [...document.querySelectorAll('#settings-main .px-about-chip')].map((node) =>
+    node.textContent.trim(),
+  ),
+  terminal: Boolean(document.querySelector('#settings-main .px-term-input')),
+}));
+check('about tab links to the repository', /github\.com\/9loud\/startpage/.test(about.repo), about.repo);
+check('about tab shows version chips', about.chips.some((chip) => /Version/.test(chip)), about.chips.join(' / '));
+check('about tab renders the terminal', about.terminal);
+await page.locator('#settings-main .px-term-input').fill('help');
+await page.locator('#settings-main .px-term-input').press('Enter');
+await page.waitForTimeout(150);
+const termHelp = await page.locator('#settings-main .px-term-line').allTextContents();
+check('terminal help responds', termHelp.some((line) => /show this list/.test(line)), termHelp.join(' | '));
+await page.locator('#settings-main .px-term-input').fill('meow');
+await page.locator('#settings-main .px-term-input').press('Enter');
+await page.waitForTimeout(250);
+const egg = await page.evaluate(() => ({
+  unlocked: localStorage.getItem('startpage.egg.v1'),
+  confetti: Boolean(document.querySelector('.px-confetti')),
+  lines: [...document.querySelectorAll('#settings-main .px-term-line')].map((node) =>
+    node.textContent,
+  ),
+}));
+check('meow unlocks the easter egg', egg.unlocked === '1', String(egg.unlocked));
+check('meow launches confetti', egg.confetti);
+check('meow answers in the terminal', egg.lines.some((line) => /Meow/.test(line)));
+await page.screenshot({path: `${OUT}/qa-settings-about.png`});
+
 /* Language, light mode, then save */
 await page.locator('#settings-nav [data-tab="appearance"]').click();
 await page.waitForTimeout(250);
@@ -318,6 +351,7 @@ const ru = await page.evaluate(() => ({
 check('language previews live', ru.lang === 'ru', ru.lang);
 check('Russian greeting', ru.greeting.length > 0 && !/Good/.test(ru.greeting), ru.greeting);
 check('Russian settings tabs', ru.nav.includes('Ссылки'), ru.nav.join(' / '));
+check('Russian about tab', ru.nav.includes('О системе'), ru.nav.join(' / '));
 await page.screenshot({path: `${OUT}/qa-settings-ru.png`});
 
 await page.click('#settings-save');

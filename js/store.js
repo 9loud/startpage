@@ -12,6 +12,7 @@ import {THEMES, resolveTheme} from './themes.js';
 export const STORAGE_KEY = 'startpage.data.v3';
 export const LEGACY_V2_KEY = 'startpage.data.v2';
 export const LEGACY_KEY = 'bookmarksData';
+export const EGG_KEY = 'startpage.egg.v1';
 
 /** @typedef {{id: string, text: string, url: string, starred: boolean}} Link */
 /** @typedef {{id: string, title: string, links: Link[]}} Category */

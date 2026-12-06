@@ -283,7 +283,7 @@ figure {
   font-size: 14px;
   font-weight: 500;
   letter-spacing: 0.15px;
-  transition: background 0.2s, color 0.2s, border-radius 0.4s var(--px-spring);
+  transition: background 0.2s, color 0.2s, border-radius 0.4s var(--px-emphasized);
 }
 
 .px-brand:hover {
@@ -322,7 +322,7 @@ figure {
   color: var(--px-on-surface-variant);
   cursor: pointer;
   transition: background 0.2s, color 0.2s,
-    border-radius 0.45s var(--px-spring), transform 0.25s var(--px-spring);
+    border-radius 0.45s var(--px-emphasized), transform 0.25s var(--px-spring);
 }
 
 .px-icon-btn:hover {
@@ -484,7 +484,7 @@ figure {
   background: var(--px-primary-container);
   color: var(--px-on-primary-container);
   cursor: pointer;
-  transition: border-radius 0.4s var(--px-spring), background 0.25s,
+  transition: border-radius 0.4s var(--px-emphasized), background 0.25s,
     transform 0.3s var(--px-spring);
 }
 
@@ -569,7 +569,7 @@ figure {
   padding: 0 22px;
   border-radius: var(--px-shape-full);
   background: var(--px-container-high);
-  transition: background 0.2s, border-radius 0.4s var(--px-spring);
+  transition: background 0.2s, border-radius 0.4s var(--px-emphasized);
 }
 
 .px-field:focus-within {
@@ -669,7 +669,7 @@ figure {
   color: var(--px-on-surface-variant);
   cursor: pointer;
   transition: background 0.2s, color 0.2s,
-    border-radius 0.45s var(--px-spring), padding 0.45s var(--px-spring);
+    border-radius 0.45s var(--px-emphasized), padding 0.45s var(--px-spring);
 }
 
 .px-segment:first-child {
@@ -730,7 +730,7 @@ figure {
   background: var(--px-primary);
   color: var(--px-on-primary);
   cursor: pointer;
-  transition: border-radius 0.4s var(--px-spring),
+  transition: border-radius 0.4s var(--px-emphasized),
     transform 0.25s var(--px-spring), opacity 0.2s;
 }
 
@@ -782,7 +782,7 @@ html[data-color-mode='light'] .px-filled.danger {
   padding: 0 24px;
   border-radius: var(--px-shape-full);
   background: var(--px-container-high);
-  transition: background 0.2s, border-radius 0.45s var(--px-spring),
+  transition: background 0.2s, border-radius 0.45s var(--px-emphasized),
     outline-color 0.2s;
 }
 
@@ -864,7 +864,7 @@ html[data-color-mode='light'] .px-filled.danger {
   color: var(--px-on-surface);
   text-align: left;
   cursor: pointer;
-  transition: background 0.16s, border-radius 0.35s var(--px-spring);
+  transition: background 0.16s, border-radius 0.35s var(--px-emphasized);
 }
 
 .px-suggestion[aria-selected='true'],
@@ -1012,7 +1012,7 @@ html[data-color-mode='light'] .px-filled.danger {
   background: transparent;
   color: var(--px-on-surface-variant);
   cursor: pointer;
-  transition: background 0.2s, border-radius 0.45s var(--px-spring),
+  transition: background 0.2s, border-radius 0.45s var(--px-emphasized),
     color 0.2s, padding 0.45s var(--px-spring);
 }
 
@@ -1309,7 +1309,7 @@ html[data-color-mode='light'] .px-filled.danger {
   background: var(--px-container);
   animation: pxRise 0.45s var(--px-decelerate) backwards;
   animation-delay: var(--px-stagger, 0ms);
-  transition: background 0.2s, border-radius 0.45s var(--px-spring);
+  transition: background 0.2s, border-radius 0.45s var(--px-emphasized);
 }
 
 .px-link:first-child {
@@ -1355,7 +1355,7 @@ html[data-color-mode='light'] .px-filled.danger {
   font-size: 15px;
   font-weight: 750;
   font-variation-settings: 'wdth' 112;
-  transition: border-radius 0.45s var(--px-spring);
+  transition: border-radius 0.45s var(--px-emphasized);
 }
 
 .px-link:hover .px-link-badge {
@@ -1452,7 +1452,7 @@ html[data-color-mode='light'] .px-filled.danger {
   color: var(--px-on-surface-variant);
   cursor: pointer;
   transition: background 0.2s, color 0.2s,
-    border-radius 0.45s var(--px-spring), transform 0.25s var(--px-spring);
+    border-radius 0.45s var(--px-emphasized), transform 0.25s var(--px-spring);
 }
 
 .px-link-star:hover {
@@ -1566,7 +1566,7 @@ html[data-color-mode='light'] .px-filled.danger {
   animation: pxCell 0.5s var(--px-decelerate) backwards;
   animation-delay: var(--px-cell-delay, 0ms);
   transition: transform 0.3s var(--px-spring),
-    border-radius 0.3s var(--px-spring);
+    border-radius 0.3s var(--px-emphasized);
 }
 
 .px-cell:hover {
@@ -1672,7 +1672,7 @@ html[data-color-mode='light'] .px-filled.danger {
   color: inherit;
   text-decoration: none;
   cursor: pointer;
-  transition: background 0.2s, border-radius 0.45s var(--px-spring),
+  transition: background 0.2s, border-radius 0.45s var(--px-emphasized),
     padding-left 0.4s var(--px-spring);
 }
 
@@ -1783,7 +1783,7 @@ html[data-color-mode='light'] .px-filled.danger {
   background: var(--px-container-high);
   color: var(--px-on-surface-variant);
   cursor: pointer;
-  transition: background 0.2s, border-radius 0.45s var(--px-spring),
+  transition: background 0.2s, border-radius 0.45s var(--px-emphasized),
     color 0.2s, flex-grow 0.45s var(--px-spring);
 }
 
@@ -1891,7 +1891,7 @@ html[data-color-mode='light'] .px-filled.danger {
   background: var(--px-container);
   overflow: hidden;
   cursor: pointer;
-  transition: border-radius 0.45s var(--px-spring);
+  transition: border-radius 0.45s var(--px-emphasized);
 }
 
 .px-frame:hover {
@@ -1953,7 +1953,7 @@ html[data-color-mode='light'] .px-filled.danger {
   color: var(--px-on-surface);
   opacity: 0;
   cursor: pointer;
-  transition: opacity 0.22s, border-radius 0.45s var(--px-spring),
+  transition: opacity 0.22s, border-radius 0.45s var(--px-emphasized),
     background 0.2s;
 }
 
@@ -2001,7 +2001,7 @@ html[data-color-mode='light'] .px-filled.danger {
   text-decoration: none;
   cursor: pointer;
   overflow: hidden;
-  transition: border-radius 0.45s var(--px-spring),
+  transition: border-radius 0.45s var(--px-emphasized),
     transform 0.25s var(--px-spring);
 }
 
@@ -2213,7 +2213,7 @@ html[data-color-mode='light'] .px-filled.danger {
   text-align: left;
   cursor: pointer;
   transition: background 0.2s, color 0.2s,
-    border-radius 0.4s var(--px-spring);
+    border-radius 0.4s var(--px-emphasized);
 }
 
 .px-nav-button:hover {
@@ -2420,7 +2420,7 @@ html[data-color-mode='light'] .px-filled.danger {
   color: var(--px-on-surface);
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.2s, border-radius 0.4s var(--px-spring),
+  transition: border-color 0.2s, border-radius 0.4s var(--px-emphasized),
     transform 0.25s var(--px-spring);
 }
 
@@ -2611,7 +2611,7 @@ html[data-color-mode='light'] .px-filled.danger {
   font-weight: 600;
   letter-spacing: 0.1px;
   cursor: pointer;
-  transition: background 0.2s, border-radius 0.45s var(--px-spring);
+  transition: background 0.2s, border-radius 0.45s var(--px-emphasized);
 }
 
 .px-text-btn:hover {
@@ -2637,7 +2637,7 @@ html[data-color-mode='light'] .px-filled.danger {
   font-weight: 600;
   letter-spacing: 0.1px;
   cursor: pointer;
-  transition: border-radius 0.4s var(--px-spring), background 0.2s,
+  transition: border-radius 0.4s var(--px-emphasized), background 0.2s,
     transform 0.25s var(--px-spring);
 }
 
@@ -2716,7 +2716,7 @@ html[data-color-mode='light'] .px-filled.danger {
   background: var(--px-container);
   overflow: hidden;
   cursor: pointer;
-  transition: border-color 0.2s, border-radius 0.4s var(--px-spring);
+  transition: border-color 0.2s, border-radius 0.4s var(--px-emphasized);
 }
 
 .px-wallpaper img {
@@ -2786,6 +2786,304 @@ html[data-color-mode='light'] .px-filled.danger {
   font-size: 12px;
   line-height: 18px;
   color: var(--px-on-surface-variant);
+}
+
+/* About panel */
+.px-about-hero {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.px-about-copy {
+  min-width: 0;
+}
+
+.px-about-note {
+  max-width: 68ch;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--px-on-surface-variant);
+}
+
+.px-about-note + .px-about-note {
+  margin-top: 8px;
+}
+
+.px-about-mark {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: var(--px-shape-l);
+  background: var(--px-primary-container);
+  color: var(--px-on-primary-container);
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  transition: border-radius 0.45s var(--px-emphasized), transform 0.3s
+    var(--px-spring);
+}
+
+.px-about-hero:hover .px-about-mark {
+  border-radius: var(--px-shape-xl);
+  transform: rotate(-4deg);
+}
+
+.px-about-brand {
+  font-size: 26px;
+  font-weight: 650;
+  line-height: 32px;
+  letter-spacing: -0.3px;
+  font-variation-settings: 'wdth' 108;
+}
+
+.px-about-tagline {
+  margin-top: 4px;
+  max-width: 52ch;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--px-on-surface-variant);
+}
+
+.px-about-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.px-about-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: var(--px-shape-full);
+  background: var(--px-container-high);
+  color: var(--px-on-surface-variant);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
+.px-about-chip .px-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.px-about-links {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.px-about-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--px-shape-l);
+  background: var(--px-container);
+  color: var(--px-on-surface);
+  text-decoration: none;
+  transition: background 0.2s, color 0.2s, border-radius 0.45s
+    var(--px-emphasized);
+}
+
+.px-about-link:hover {
+  border-radius: var(--px-shape-xl);
+  background: var(--px-secondary-container);
+  color: var(--px-on-secondary-container);
+}
+
+.px-about-link-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--px-shape-s);
+  background: var(--px-primary-container);
+  color: var(--px-on-primary-container);
+  transition: border-radius 0.4s var(--px-emphasized);
+}
+
+.px-about-link:hover .px-about-link-icon {
+  border-radius: 50%;
+}
+
+.px-about-link-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.px-about-link-label {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 19px;
+}
+
+.px-about-link-hint {
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--px-on-surface-variant);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.px-about-link:hover .px-about-link-hint {
+  color: color-mix(in srgb, var(--px-on-secondary-container) 70%, transparent);
+}
+
+.px-about-link .px-about-link-arrow {
+  flex-shrink: 0;
+  opacity: 0.55;
+}
+
+.px-about-egg {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--px-primary);
+}
+
+/* Tiny terminal */
+.px-term {
+  overflow: hidden;
+  border: 1px solid var(--px-outline-variant);
+  border-radius: var(--px-shape-l);
+  background: color-mix(in srgb, var(--px-on-surface) 7%, var(--px-surface));
+}
+
+.px-term-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--px-outline-variant);
+}
+
+.px-term-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.px-term-dot:nth-child(1) {
+  background: var(--px-primary);
+}
+
+.px-term-dot:nth-child(2) {
+  background: var(--px-secondary);
+}
+
+.px-term-dot:nth-child(3) {
+  background: var(--px-tertiary);
+}
+
+.px-term-title {
+  margin-left: 6px;
+  font-family: ui-monospace, 'Cascadia Code', 'SFMono-Regular', Consolas,
+    monospace;
+  font-size: 11px;
+  letter-spacing: 0.3px;
+  color: var(--px-on-surface-variant);
+}
+
+.px-term-log {
+  max-height: 168px;
+  padding: 12px 14px 0;
+  overflow-y: auto;
+  font-family: ui-monospace, 'Cascadia Code', 'SFMono-Regular', Consolas,
+    monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--px-on-surface-variant);
+  scrollbar-width: thin;
+}
+
+.px-term-line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.px-term-line.command {
+  color: var(--px-on-surface);
+}
+
+.px-term-line.command::before {
+  content: '~ $ ';
+  color: var(--px-primary);
+}
+
+.px-term-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px 12px;
+  font-family: ui-monospace, 'Cascadia Code', 'SFMono-Regular', Consolas,
+    monospace;
+  font-size: 12.5px;
+}
+
+.px-term-prompt {
+  color: var(--px-primary);
+  font-weight: 700;
+}
+
+.px-term-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--px-on-surface);
+  font: inherit;
+  outline: none;
+  caret-color: var(--px-primary);
+}
+
+.px-term-hint {
+  padding: 0 14px 12px;
+  font-family: ui-monospace, 'Cascadia Code', 'SFMono-Regular', Consolas,
+    monospace;
+  font-size: 11px;
+  color: color-mix(in srgb, var(--px-on-surface-variant) 70%, transparent);
+}
+
+/* Pixel confetti for the cat */
+.px-confetti {
+  position: fixed;
+  z-index: 80;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.px-confetti-piece {
+  position: absolute;
+  top: -14px;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  animation: pxConfetti 1.5s var(--px-emphasized) var(--px-confetti-delay, 0s)
+    forwards;
+}
+
+@keyframes pxConfetti {
+  from {
+    transform: translate3d(0, 0, 0) rotate(0);
+    opacity: 1;
+  }
+
+  to {
+    transform: translate3d(var(--px-confetti-x, 0), 104vh, 0)
+      rotate(var(--px-confetti-r, 360deg));
+    opacity: 0.75;
+  }
 }
 
 .px-danger {

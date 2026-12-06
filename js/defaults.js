@@ -5,6 +5,10 @@
  * rows were removed. `hero` is normalised by js/store.js before use.
  */
 
+export const APP_VERSION = '3.0.0';
+export const REPO_URL = 'https://github.com/9loud/startpage';
+export const ISSUES_URL = `${REPO_URL}/issues`;
+
 export const DEFAULT_SETTINGS = {
   tone: 'amber',
   theme: '',

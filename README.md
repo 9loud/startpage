@@ -29,7 +29,7 @@ Live at **https://9loud.github.io/startpage/**
   starred (or most-visited) shelf update as you browse.
 - **Artwork** — the cat GIF, a URL, an upload (stored in IndexedDB, 24 MB cap),
   or one of three built-in SVG wallpapers.
-- **Full-screen settings** — links, appearance and data. The draft is edited
+- **Full-screen settings** - links, appearance, data and about. The draft is edited
   locally: tone, mode and language preview live, and nothing is committed until
   you press **Save**. Closing with unsaved changes asks first.
 - **Language** — English and Russian interface, dates and plural forms.
@@ -86,7 +86,8 @@ node qa.mjs
 The script drives Microsoft Edge through `playwright-core` (the executable
 path is at the top of `qa.mjs`). It checks rendering, search, quick add,
 starring, history, the heatmap, settings, tone/theme previews, language
-switching, persistence, import/export and the mobile layout, then writes
+switching, persistence, import/export, the about terminal and the mobile
+layout, then writes
 screenshots to your temp folder. Change `EDGE` if Edge is installed elsewhere.
 
 ## Customizing

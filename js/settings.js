@@ -1,4 +1,4 @@
-import {SEARCH_ENGINES, WALLPAPERS} from './defaults.js';
+import {APP_VERSION, ISSUES_URL, REPO_URL, SEARCH_ENGINES, WALLPAPERS} from './defaults.js';
 import {artworkSrc, resetUploadUrl} from './artwork.js';
 import {icon} from './icons.js';
 import {LANGUAGES, applyI18n, opensCount, t} from './i18n.js';
@@ -6,6 +6,7 @@ import {saveHeroImage} from './media.js';
 import {TONE_IDS, findTone, swatchFor} from './tone-core.js';
 import {THEMES} from './themes.js';
 import {
+  EGG_KEY,
   exportState,
   freshState,
   normalize,
@@ -15,8 +16,13 @@ import {
 } from './store.js';
 
 const MAX_ARTWORK = 24 * 1024 * 1024;
-const TABS = ['links', 'appearance', 'data'];
-const TAB_ICONS = {links: 'link', appearance: 'palette', data: 'database'};
+const TABS = ['links', 'appearance', 'data', 'about'];
+const TAB_ICONS = {
+  links: 'link',
+  appearance: 'palette',
+  data: 'database',
+  about: 'info',
+};
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -323,6 +329,8 @@ export function createSettings({
     } else if (activeTab === 'appearance') {
       main.append(buildAppearance());
       paintArtwork();
+    } else if (activeTab === 'about') {
+      main.append(buildAbout());
     } else {
       main.append(buildData());
     }
@@ -960,6 +968,208 @@ export function createSettings({
     node.append(el('p', 'px-data-note', tr('settings.data.historyHint', {opens: opensCount(lang(), heat.total)})));
     node.append(el('p', 'px-data-note', tr('settings.data.storage')));
     return node;
+  }
+
+  /* ── About ─────────────────────────────────────────────── */
+
+  function eggUnlocked() {
+    try {
+      return localStorage.getItem(EGG_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function unlockEgg() {
+    try {
+      localStorage.setItem(EGG_KEY, '1');
+    } catch {
+      /* private mode: the cat still gets its confetti */
+    }
+  }
+
+  function launchConfetti() {
+    const layer = el('div', 'px-confetti');
+    const palette = [
+      '--px-primary',
+      '--px-secondary',
+      '--px-tertiary',
+      '--px-primary-container',
+      '--px-on-tertiary-container',
+    ];
+    for (let index = 0; index < 56; index += 1) {
+      const piece = el('span', 'px-confetti-piece');
+      const size = 6 + Math.random() * 7;
+      piece.style.left = `${Math.random() * 100}vw`;
+      piece.style.width = `${size}px`;
+      piece.style.height = `${size}px`;
+      piece.style.background = `var(${palette[index % palette.length]})`;
+      piece.style.setProperty('--px-confetti-delay', `${Math.random() * 0.35}s`);
+      piece.style.setProperty('--px-confetti-x', `${(Math.random() * 2 - 1) * 140}px`);
+      piece.style.setProperty('--px-confetti-r', `${(Math.random() * 2 - 1) * 720}deg`);
+      if (index % 3 === 0) piece.style.borderRadius = '50%';
+      layer.append(piece);
+    }
+    document.body.append(layer);
+    window.setTimeout(() => layer.remove(), 2400);
+  }
+
+  function aboutChip(iconName, label) {
+    const chip = el('span', 'px-about-chip');
+    chip.append(iconNode(iconName, 14), el('span', '', label));
+    return chip;
+  }
+
+  function aboutLink(iconName, label, hint, href) {
+    const link = el('a', 'px-about-link');
+    link.href = href;
+    link.target = '_blank';
+    link.rel = 'noreferrer noopener';
+    const badge = el('span', 'px-about-link-icon');
+    badge.innerHTML = icon(iconName, {size: 19});
+    const text = el('span', 'px-about-link-text');
+    text.append(el('span', 'px-about-link-label', label));
+    text.append(el('span', 'px-about-link-hint', hint));
+    const arrow = iconNode('external', 18);
+    arrow.classList.add('px-about-link-arrow');
+    link.append(badge, text, arrow);
+    return link;
+  }
+
+  function buildTerminal() {
+    const node = section(tr('settings.about.terminal'), tr('settings.about.terminalHint'));
+    const term = el('div', 'px-term');
+
+    const head = el('div', 'px-term-head');
+    head.append(el('span', 'px-term-dot'), el('span', 'px-term-dot'));
+    head.append(el('span', 'px-term-dot'));
+    head.append(el('span', 'px-term-title', tr('settings.about.term.title')));
+
+    const log = el('div', 'px-term-log');
+    log.setAttribute('role', 'log');
+    log.setAttribute('aria-live', 'polite');
+
+    const form = el('form', 'px-term-form');
+    form.append(el('span', 'px-term-prompt', '~ $'));
+    const input = el('input', 'px-term-input');
+    input.type = 'text';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.setAttribute('aria-label', tr('settings.about.terminal'));
+    form.append(input);
+
+    const hint = el('div', 'px-term-hint', 'help · meow · repo · whoami · clear');
+
+    const print = (text, className = '') => {
+      for (const line of String(text).split('\n')) {
+        log.append(el('div', `px-term-line${className ? ` ${className}` : ''}`, line));
+      }
+      log.scrollTop = log.scrollHeight;
+    };
+
+    const run = (raw) => {
+      const command = raw.trim();
+      if (!command) return;
+      print(command, 'command');
+      const name = command.toLowerCase().split(/\s+/)[0];
+      if (name === 'help') {
+        print(tr('settings.about.term.help'));
+      } else if (name === 'repo') {
+        print(tr('settings.about.term.repo', {url: REPO_URL}));
+      } else if (name === 'whoami') {
+        print(tr('settings.about.term.whoami'));
+      } else if (name === 'sudo') {
+        print(tr('settings.about.term.sudo'));
+      } else if (name === 'clear') {
+        log.replaceChildren();
+      } else if (name === 'meow') {
+        const first = !eggUnlocked();
+        if (first) {
+          unlockEgg();
+          toast(tr('settings.about.egg'));
+        }
+        launchConfetti();
+        print(
+          first
+            ? tr('settings.about.term.meow')
+            : tr('settings.about.term.eggAgain'),
+        );
+      } else {
+        print(tr('settings.about.term.unknown', {cmd: command}));
+      }
+    };
+
+    print(tr('settings.about.term.welcome'));
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const value = input.value;
+      input.value = '';
+      run(value);
+    });
+    term.addEventListener('click', (event) => {
+      if (event.target.closest('input, a, button')) return;
+      input.focus();
+    });
+
+    term.append(head, log, form, hint);
+    node.append(term);
+    requestAnimationFrame(() => {
+      log.scrollTop = log.scrollHeight;
+    });
+    return node;
+  }
+
+  function buildAbout() {
+    const fragment = document.createDocumentFragment();
+
+    const hero = section();
+    const head = el('div', 'px-about-hero');
+    const mark = el('div', 'px-about-mark', '~');
+    const copy = el('div', 'px-about-copy');
+    copy.append(el('div', 'px-about-brand', '~/startpage'));
+    copy.append(el('p', 'px-about-tagline', tr('settings.about.tagline')));
+
+    const meta = el('div', 'px-about-meta');
+    meta.append(
+      aboutChip('info', tr('settings.about.version', {version: APP_VERSION})),
+      aboutChip('database', tr('settings.about.schema', {n: draft.version ?? 3})),
+      aboutChip('sparkles', tr('settings.about.license')),
+    );
+    if (eggUnlocked()) meta.append(aboutChip('cat', tr('settings.about.eggChip')));
+    copy.append(meta);
+
+    head.append(mark, copy);
+    hero.append(head);
+    fragment.append(hero);
+
+    const links = section(tr('settings.about.links'));
+    const list = el('div', 'px-about-links');
+    list.append(
+      aboutLink(
+        'github',
+        tr('settings.about.repo'),
+        tr('settings.about.repoHint'),
+        REPO_URL,
+      ),
+      aboutLink(
+        'bug',
+        tr('settings.about.issues'),
+        tr('settings.about.issuesHint'),
+        ISSUES_URL,
+      ),
+    );
+    links.append(list);
+    fragment.append(links);
+
+    const notes = section();
+    notes.append(
+      el('p', 'px-about-note', tr('settings.about.local')),
+      el('p', 'px-about-note', tr('settings.about.storage')),
+    );
+    fragment.append(notes);
+
+    fragment.append(buildTerminal());
+    return fragment;
   }
 
   /* ── Lifecycle ─────────────────────────────────────────── */
