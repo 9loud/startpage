@@ -1,5 +1,6 @@
 import {SEARCH_ENGINES} from './defaults.js';
 import {icon} from './icons.js';
+import {t} from './i18n.js';
 
 const MAX_SUGGESTIONS = 6;
 
@@ -19,7 +20,7 @@ export function isProbablyUrl(value) {
 /** @param {string} value */
 export function normalizeUrl(value) {
   const text = value.trim();
-  if (/^[a-z][a-z0-9+.-]*:/i.test(text)) return text;
+  if (/^https?:\/\//i.test(text)) return text;
   return `https://${text}`;
 }
 
@@ -29,8 +30,7 @@ export function searchUrl(engine, query) {
 }
 
 /**
- * Wires the M3 search bar: URL detection, local bookmark suggestions and
- * keyboard navigation.
+ * Search pill: URL detection, local bookmark suggestions and keyboard nav.
  *
  * @param {{
  *   form: HTMLFormElement,
@@ -38,9 +38,10 @@ export function searchUrl(engine, query) {
  *   panel: HTMLElement,
  *   getState: () => import('./store.js').StartPageState,
  *   openUrl: (url: string) => void,
+ *   onLinkOpen?: (row: {url: string, title: string, category: string}) => void,
  * }} options
  */
-export function createSearch({form, input, panel, getState, openUrl}) {
+export function createSearch({form, input, panel, getState, openUrl, onLinkOpen}) {
   /** @type {Array<{type: 'web'|'link', label: string, sub: string, url: string}>} */
   let rows = [];
   let activeIndex = -1;
@@ -48,7 +49,6 @@ export function createSearch({form, input, panel, getState, openUrl}) {
   function collectMatches(query) {
     const needle = query.toLowerCase();
     const state = getState();
-    /** @type {Array<{link: any, category: string, score: number}>} */
     const matches = [];
 
     for (const category of state.categories) {
@@ -83,13 +83,14 @@ export function createSearch({form, input, panel, getState, openUrl}) {
 
   function buildRows(query) {
     const state = getState();
+    const lang = state.settings.language;
     const engineName =
       SEARCH_ENGINES[state.settings.searchEngine]?.label ?? 'DuckDuckGo';
     return [
       {
         type: 'web',
-        label: `Search ${engineName} for “${query}”`,
-        sub: 'Web',
+        label: t(lang, 'search.webFor', {engine: engineName, query}),
+        sub: t(lang, 'search.web'),
         url: searchUrl(state.settings.searchEngine, query),
       },
       ...collectMatches(query).map(({link, category}) => ({
@@ -97,6 +98,8 @@ export function createSearch({form, input, panel, getState, openUrl}) {
         label: link.text || link.url,
         sub: category,
         url: link.url,
+        title: link.text || link.url,
+        category,
       })),
     ];
   }
@@ -115,27 +118,33 @@ export function createSearch({form, input, panel, getState, openUrl}) {
     rows.forEach((row, index) => {
       const item = document.createElement('button');
       item.type = 'button';
-      item.className = 'suggestion';
+      item.className = 'px-suggestion';
       item.id = `search-option-${index}`;
       item.setAttribute('role', 'option');
       item.setAttribute('aria-selected', 'false');
       item.dataset.index = String(index);
 
       const glyph = document.createElement('span');
-      glyph.className = 'suggestion__icon';
-      glyph.innerHTML = icon(row.type === 'web' ? 'search' : 'open_in_new', {
-        size: 20,
+      glyph.className = 'px-suggestion-icon px-icon';
+      glyph.innerHTML = icon(row.type === 'web' ? 'search' : 'link', {
+        size: 19,
       });
 
+      const text = document.createElement('span');
+      text.className = 'px-suggestion-text';
       const label = document.createElement('span');
-      label.className = 'suggestion__label';
+      label.className = 'px-suggestion-label';
       label.textContent = row.label;
-
       const sub = document.createElement('span');
-      sub.className = 'suggestion__sub';
+      sub.className = 'px-suggestion-sub';
       sub.textContent = row.sub;
+      text.append(label, sub);
 
-      item.append(glyph, label, sub);
+      const arrow = document.createElement('span');
+      arrow.className = 'px-suggestion-arrow px-icon';
+      arrow.innerHTML = icon('arrow-up-right', {size: 16});
+
+      item.append(glyph, text, arrow);
       panel.append(item);
     });
 
@@ -145,15 +154,13 @@ export function createSearch({form, input, panel, getState, openUrl}) {
 
   function setActive(index, scroll = false) {
     activeIndex = index;
-    const items = panel.querySelectorAll('.suggestion');
+    const items = panel.querySelectorAll('.px-suggestion');
     items.forEach((item, i) => {
       item.setAttribute('aria-selected', String(i === index));
     });
     if (index >= 0) {
       input.setAttribute('aria-activedescendant', `search-option-${index}`);
-      if (scroll) {
-        items[index]?.scrollIntoView({block: 'nearest'});
-      }
+      if (scroll) items[index]?.scrollIntoView({block: 'nearest'});
     } else {
       input.removeAttribute('aria-activedescendant');
     }
@@ -171,14 +178,10 @@ export function createSearch({form, input, panel, getState, openUrl}) {
   function choose(index) {
     const row = rows[index];
     if (!row) return;
-
     if (row.type === 'link') {
-      openUrl(row.url);
-    } else {
-      const query = input.value.trim();
-      openUrl(searchUrl(getState().settings.searchEngine, query));
+      onLinkOpen?.(row);
     }
-
+    openUrl(row.url);
     close();
     input.value = '';
     input.blur();
@@ -212,13 +215,11 @@ export function createSearch({form, input, panel, getState, openUrl}) {
         render(input.value);
         return;
       }
-      const next = activeIndex + 1 >= rows.length ? 0 : activeIndex + 1;
-      setActive(next, true);
+      setActive(activeIndex + 1 >= rows.length ? 0 : activeIndex + 1, true);
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
       if (panel.hidden) return;
-      const prev = activeIndex - 1 < 0 ? rows.length - 1 : activeIndex - 1;
-      setActive(prev, true);
+      setActive(activeIndex - 1 < 0 ? rows.length - 1 : activeIndex - 1, true);
     } else if (event.key === 'Enter') {
       event.preventDefault();
       submit();
@@ -235,18 +236,17 @@ export function createSearch({form, input, panel, getState, openUrl}) {
   });
 
   panel.addEventListener('mousedown', (event) => {
-    // Keep focus in the input while clicking a suggestion.
     event.preventDefault();
   });
 
   panel.addEventListener('click', (event) => {
-    const item = event.target.closest('.suggestion');
+    const item = event.target.closest('.px-suggestion');
     if (!item) return;
     choose(Number(item.dataset.index));
   });
 
   panel.addEventListener('mousemove', (event) => {
-    const item = event.target.closest('.suggestion');
+    const item = event.target.closest('.px-suggestion');
     if (!item) return;
     const index = Number(item.dataset.index);
     if (index !== activeIndex) setActive(index);
@@ -258,15 +258,11 @@ export function createSearch({form, input, panel, getState, openUrl}) {
   });
 
   document.addEventListener('pointerdown', (event) => {
-    if (!panel.hidden && !form.contains(event.target)) {
-      close();
-    }
+    if (!panel.hidden && !form.contains(event.target)) close();
   });
 
   document.addEventListener('focusin', (event) => {
-    if (!panel.hidden && !form.contains(event.target)) {
-      close();
-    }
+    if (!panel.hidden && !form.contains(event.target)) close();
   });
 
   return {focus: () => input.focus(), close};

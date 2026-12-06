@@ -480,6 +480,14 @@ function luminance(hex) {
 export const THEMES = SOURCES.map((theme) => ({
   ...theme,
   mode: luminance(theme.bg) > 0.4 ? 'light' : 'dark',
+  preview: {
+    bg: theme.bg,
+    surface: theme.surface,
+    primary: theme.primary,
+    text: theme.textMain,
+    border: theme.border,
+    mode: luminance(theme.bg) > 0.4 ? 'light' : 'dark',
+  },
 }));
 
 export const THEME_GROUPS = ['Dark', 'Light', 'Vibrant', 'Earthy'];

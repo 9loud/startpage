@@ -1,64 +1,15 @@
 import {icon} from './icons.js';
+import {t} from './i18n.js';
 
-const PAGE_SIZE = 5;
-const pageByCategory = new Map();
-const STARRED_ID = '__starred';
+const ALL = 'all';
+const STARRED = 'starred';
 
-/**
- * Filter chip bar. Rebuilds when the category list changes and keeps a single
- * selection.
- *
- * @param {HTMLElement} chipSet
- * @param {{onSelect: (mode: string) => void}} options
- */
-export function createChips(chipSet, {onSelect}) {
-  let signature = '';
+function allLinks(state) {
+  return state.categories.flatMap((category) => category.links);
+}
 
-  function build(state) {
-    const nextSignature = state.categories
-      .map((category) => `${category.id}:${category.title}`)
-      .join('|');
-    if (nextSignature === signature && chipSet.children.length) return;
-    signature = nextSignature;
-
-    chipSet.replaceChildren();
-
-    const makeChip = (mode, label, selected) => {
-      const chip = document.createElement('md-filter-chip');
-      chip.dataset.mode = mode;
-      chip.label = label;
-      chip.selected = selected;
-      chip.setAttribute('has-selected-icon', '');
-
-      const check = document.createElement('md-icon');
-      check.setAttribute('slot', 'selected-icon');
-      check.innerHTML = icon('check', {size: 18});
-
-      chip.append(check);
-      chipSet.append(chip);
-    };
-
-    makeChip('all', 'All', true);
-    makeChip('starred', 'Starred', false);
-    for (const category of state.categories) {
-      makeChip(category.id, category.title, false);
-    }
-  }
-
-  chipSet.addEventListener('click', (event) => {
-    const chip = event.target.closest('md-filter-chip');
-    if (!chip || !chipSet.contains(chip)) return;
-    onSelect(chip.dataset.mode ?? 'all');
-  });
-
-  return {
-    render(state, filter) {
-      build(state);
-      for (const chip of chipSet.querySelectorAll('md-filter-chip')) {
-        chip.selected = chip.dataset.mode === filter;
-      }
-    },
-  };
+function countStarred(state) {
+  return allLinks(state).filter((link) => link.starred).length;
 }
 
 function initial(name) {
@@ -68,205 +19,226 @@ function initial(name) {
 
 function toneFor(value) {
   let hash = 0;
-  for (let i = 0; i < value.length; i += 1) {
-    hash = (hash * 31 + value.charCodeAt(i)) % 4;
+  for (let index = 0; index < value.length; index += 1) {
+    hash = (hash * 31 + value.charCodeAt(index)) % 4;
   }
   return hash + 1;
 }
 
+function makeChip({mode, label, count, selected, onSelect}) {
+  const chip = document.createElement('button');
+  chip.type = 'button';
+  chip.className = `px-chip${selected ? ' selected' : ''}`;
+  chip.dataset.mode = mode;
+  chip.setAttribute('role', 'radio');
+  chip.setAttribute('aria-checked', String(selected));
+
+  if (selected) {
+    const check = document.createElement('span');
+    check.className = 'px-chip-check px-icon';
+    check.innerHTML = icon('check', {size: 16});
+    chip.append(check);
+  }
+
+  const text = document.createElement('span');
+  text.className = 'px-chip-label';
+  text.textContent = label;
+  chip.append(text);
+
+  if (count > 0) {
+    const badge = document.createElement('span');
+    badge.className = 'px-chip-count';
+    badge.textContent = String(count);
+    chip.append(badge);
+  }
+
+  chip.addEventListener('click', () => onSelect(mode));
+  return chip;
+}
+
 /**
- * @param {HTMLElement} grid
- * @param {import('./store.js').StartPageState} state
- * @param {string} filter
- * @param {{
- *   onToggleStar: (categoryId: string, linkId: string) => void,
- *   onEmptyAction?: () => void,
- * }} options
+ * @param {HTMLElement} container
+ * @param {{onSelect: (mode: string) => void}} options
  */
-export function renderBookmarks(grid, state, filter, options) {
-  grid.replaceChildren();
+export function createFilters(container, {onSelect}) {
+  return {
+    render(state, filter) {
+      const hadFocus = container.contains(document.activeElement);
+      container.replaceChildren();
+      container.setAttribute('role', 'radiogroup');
+      container.setAttribute('aria-label', t(state.settings.language, 'filter.label'));
 
-  let categories;
-  if (filter === 'starred') {
-    const seen = new Set();
-    const links = [];
-    for (const category of state.categories) {
-      for (const link of category.links) {
-        if (!link.starred || seen.has(link.url)) continue;
-        seen.add(link.url);
-        links.push(link);
-      }
-    }
-    categories = links.length
-      ? [{id: STARRED_ID, title: 'Starred', links}]
-      : [];
-  } else if (filter === 'all') {
-    categories = state.categories;
-  } else {
-    categories = state.categories.filter((category) => category.id === filter);
-  }
-
-  if (categories.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'empty-state';
-    empty.innerHTML = `<p class="md-body-large">${
-      filter === 'starred'
-        ? 'No starred links yet. Tap the star on any bookmark to pin it here.'
-        : 'No bookmarks here yet.'
-    }</p>`;
-    grid.append(empty);
-    return;
-  }
-
-  for (const category of categories) {
-    grid.append(renderCard(category, state, options));
-  }
-}
-
-function renderCard(category, state, {onToggleStar}) {
-  const card = document.createElement('section');
-  card.className = 'category-card';
-  card.dataset.category = category.id;
-
-  const head = document.createElement('header');
-  head.className = 'category-card__head';
-
-  const title = document.createElement('h2');
-  title.className = 'category-card__title md-title-medium';
-  title.textContent = category.title;
-  head.append(title);
-  card.append(head);
-
-  const list = document.createElement('ul');
-  list.className = 'link-list';
-  list.setAttribute('role', 'list');
-
-  const totalPages = Math.max(1, Math.ceil(category.links.length / PAGE_SIZE));
-  const currentPage = Math.min(
-    pageByCategory.get(category.id) ?? 0,
-    totalPages - 1,
-  );
-  pageByCategory.set(category.id, currentPage);
-
-  const start = currentPage * PAGE_SIZE;
-  const visible = category.links.slice(start, start + PAGE_SIZE);
-
-  if (visible.length === 0) {
-    const empty = document.createElement('li');
-    empty.className = 'category-card__empty md-body-small';
-    empty.textContent = 'No links in this category.';
-    list.append(empty);
-  }
-
-  for (const link of visible) {
-    list.append(renderRow(category, link, onToggleStar));
-  }
-  card.append(list);
-
-  if (totalPages > 1) {
-    const footer = document.createElement('footer');
-    footer.className = 'category-card__footer';
-
-    const prev = document.createElement('button');
-    prev.type = 'button';
-    prev.className = 'pager-button';
-    prev.dataset.dir = '-1';
-    prev.setAttribute('aria-label', `Previous page of ${category.title}`);
-    prev.disabled = currentPage === 0;
-    prev.innerHTML = icon('chevron_left', {size: 18});
-
-    const label = document.createElement('span');
-    label.className = 'pager-label md-label-medium';
-    label.textContent = `${currentPage + 1} / ${totalPages}`;
-
-    const next = document.createElement('button');
-    next.type = 'button';
-    next.className = 'pager-button';
-    next.dataset.dir = '1';
-    next.setAttribute('aria-label', `Next page of ${category.title}`);
-    next.disabled = currentPage >= totalPages - 1;
-    next.innerHTML = icon('chevron_right', {size: 18});
-
-    footer.append(prev, label, next);
-    card.append(footer);
-
-    footer.addEventListener('click', (event) => {
-      const button = event.target.closest('.pager-button');
-      if (!button) return;
-      const direction = Number(button.dataset.dir);
-      const target = currentPage + direction;
-      if (target < 0 || target >= totalPages) return;
-      pageByCategory.set(category.id, target);
-
-      const grid = card.parentElement;
-      if (!grid) return;
-      renderBookmarks(grid, state, getFilterFromChips(grid), {onToggleStar});
-      const moved = grid.querySelector(
-        `[data-category="${category.id}"] .pager-button[data-dir="${direction}"]`,
+      container.append(
+        makeChip({
+          mode: ALL,
+          label: t(state.settings.language, 'filter.all'),
+          count: allLinks(state).length,
+          selected: filter === ALL,
+          onSelect,
+        }),
+        makeChip({
+          mode: STARRED,
+          label: t(state.settings.language, 'filter.starred'),
+          count: countStarred(state),
+          selected: filter === STARRED,
+          onSelect,
+        }),
       );
-      moved?.focus();
-    });
+
+      for (const category of state.categories) {
+        container.append(
+          makeChip({
+            mode: category.id,
+            label: category.title,
+            count: category.links.length,
+            selected: filter === category.id,
+            onSelect,
+          }),
+        );
+      }
+
+      if (hadFocus) {
+        const picked = container.querySelector('.selected');
+        if (picked) picked.focus();
+      }
+    },
+  };
+}
+
+function visibleRows(state, filter) {
+  if (filter === STARRED) {
+    return state.categories.flatMap((category) =>
+      category.links
+        .filter((link) => link.starred)
+        .map((link) => ({category, link})),
+    );
   }
-
-  return card;
+  const categories =
+    filter === ALL
+      ? state.categories
+      : state.categories.filter((category) => category.id === filter);
+  return categories.flatMap((category) =>
+    category.links.map((link) => ({category, link})),
+  );
 }
 
-function getFilterFromChips(grid) {
-  const chipSet = document.getElementById('bookmark-filters');
-  if (!chipSet) return 'all';
-  const selected = chipSet.querySelector('md-filter-chip[selected]');
-  return selected?.dataset.mode ?? 'all';
-}
-
-function renderRow(category, link, onToggleStar) {
-  const item = document.createElement('li');
-  item.className = 'link-row';
-  item.dataset.link = link.id;
+function buildRow({category, link}, state, options) {
+  const {showUrls, onToggleStar} = options;
+  const lang = state.settings.language;
+  const row = document.createElement('div');
+  row.className = 'px-link';
+  row.dataset.link = link.id;
+  row.dataset.category = category.id;
 
   const anchor = document.createElement('a');
-  anchor.className = 'link-row__main';
+  anchor.className = 'px-link-main';
   anchor.href = link.url;
   anchor.target = '_blank';
   anchor.rel = 'noopener noreferrer';
+  anchor.dataset.linkId = link.id;
+  anchor.dataset.category = category.id;
+  anchor.setAttribute(
+    'aria-label',
+    t(lang, 'bookmarks.open', {name: link.text || link.url}),
+  );
   anchor.title = link.url;
 
   const badge = document.createElement('span');
-  badge.className = `link-row__badge tone-${toneFor(link.url)}`;
+  badge.className = `px-link-badge tone-${toneFor(link.url)}`;
   badge.textContent = initial(link.text || link.url);
   badge.setAttribute('aria-hidden', 'true');
 
-  const text = document.createElement('span');
-  text.className = 'link-row__text md-body-medium';
-  text.textContent = link.text || link.url;
+  const body = document.createElement('span');
+  body.className = 'px-link-text';
+
+  const title = document.createElement('span');
+  title.className = 'px-link-title';
+  title.textContent = link.text || link.url;
+
+  const meta = document.createElement('span');
+  meta.className = 'px-link-meta';
+  const categoryLabel = document.createElement('span');
+  categoryLabel.className = 'px-link-cat';
+  categoryLabel.textContent = category.title;
+  meta.append(categoryLabel);
+
+  body.append(title);
+  if (showUrls) {
+    const url = document.createElement('span');
+    url.className = 'px-link-url';
+    url.textContent = link.url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+    body.append(url);
+  }
+  body.append(meta);
 
   const external = document.createElement('span');
-  external.className = 'link-row__external';
-  external.innerHTML = icon('open_in_new', {size: 14});
+  external.className = 'px-link-external px-icon';
+  external.innerHTML = icon('arrow-up-right', {size: 16});
 
-  anchor.append(badge, text, external);
+  anchor.append(badge, body, external);
 
   const star = document.createElement('button');
   star.type = 'button';
-  star.className = `link-row__star${link.starred ? ' is-starred' : ''}`;
+  star.className = `px-link-star px-icon${link.starred ? ' is-starred' : ''}`;
   star.dataset.star = link.id;
   star.setAttribute('aria-pressed', String(link.starred));
   star.setAttribute(
     'aria-label',
-    `${link.starred ? 'Unstar' : 'Star'} ${link.text || link.url}`,
+    t(lang, link.starred ? 'bookmarks.unstar' : 'bookmarks.star', {
+      name: link.text || link.url,
+    }),
   );
-  star.innerHTML = icon(link.starred ? 'star' : 'star_border', {size: 18});
-
-  star.addEventListener('click', () => {
-    onToggleStar(category.id, link.id);
+  star.innerHTML = icon(link.starred ? 'star-filled' : 'star', {size: 19});
+  star.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onToggleStar?.(category.id, link.id);
     requestAnimationFrame(() => {
-      document
-        .querySelector(
-          `.link-row__star[data-star="${CSS.escape(link.id)}"]`,
-        )
-        ?.focus();
+      const next = document.querySelector(
+        `.px-link-star[data-star="${CSS.escape(link.id)}"]`,
+      );
+      next?.focus();
     });
   });
 
-  item.append(anchor, star);
-  return item;
+  row.append(anchor, star);
+  return row;
+}
+
+/**
+ * A flat, scrollable list. Category context is carried by a small pill on each
+ * row, so filtering never rearranges the mental map of the page.
+ */
+export function renderBookmarks(container, state, filter, options) {
+  container.replaceChildren();
+  const rows = visibleRows(state, filter);
+  const lang = state.settings.language;
+
+  if (rows.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'px-empty';
+    const glyph = document.createElement('div');
+    glyph.className = 'px-shape-icon px-empty-icon';
+    glyph.innerHTML = icon('coffee', {size: 30});
+    const text = document.createElement('div');
+    text.className = 'px-empty-text';
+    text.textContent =
+      filter === STARRED
+        ? t(lang, 'filter.emptyStarred')
+        : filter === ALL
+          ? t(lang, 'filter.empty')
+          : t(lang, 'filter.emptyCategory');
+    empty.append(glyph, text);
+    container.append(empty);
+    return;
+  }
+
+  rows.forEach((entry, index) => {
+    const row = buildRow(entry, state, options);
+    row.style.setProperty(
+      '--px-stagger',
+      `${Math.min(index, 10) * 22}ms`,
+    );
+    container.append(row);
+  });
 }

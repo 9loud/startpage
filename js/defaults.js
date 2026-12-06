@@ -1,12 +1,19 @@
 /**
- * Default bookmarks. The set mirrors the original start page; empty "#"
- * placeholder rows were removed.
+ * Default bookmarks and portable settings.
+ *
+ * The bookmark set mirrors the original start page; empty "#" placeholder
+ * rows were removed. `hero` is normalised by js/store.js before use.
  */
+
 export const DEFAULT_SETTINGS = {
-  theme: 'dark',
+  tone: 'amber',
+  theme: '',
+  mode: 'system',
   searchEngine: 'duckduckgo',
   showSeconds: false,
-  hero: {type: 'default'},
+  showUrls: false,
+  language: 'en',
+  hero: {type: 'default', url: '', name: '', id: ''},
 };
 
 export const SEARCH_ENGINES = {
@@ -15,6 +22,28 @@ export const SEARCH_ENGINES = {
   yandex: {label: 'Yandex', url: 'https://yandex.com/search/?text='},
   bing: {label: 'Bing', url: 'https://www.bing.com/search?q='},
 };
+
+export const WALLPAPERS = [
+  {
+    id: 'amber-dunes',
+    name: 'Amber dunes',
+    file: 'assets/wallpapers/amber-dunes.svg',
+  },
+  {
+    id: 'ocean-night',
+    name: 'Ocean night',
+    file: 'assets/wallpapers/ocean-night.svg',
+  },
+  {
+    id: 'moss-dawn',
+    name: 'Moss dawn',
+    file: 'assets/wallpapers/moss-dawn.svg',
+  },
+];
+
+export function findWallpaper(id) {
+  return WALLPAPERS.find((wallpaper) => wallpaper.id === id) ?? null;
+}
 
 export function createDefaultCategories() {
   return [

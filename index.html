@@ -1,157 +1,286 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" data-color-mode="dark">
+<html lang="en" data-tone="amber" data-color-mode="dark">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>~/startpage</title>
-    <meta name="description" content="A Material 3 start page with bookmarks, search and a clock.">
+    <meta name="description" content="A quiet start page with bookmarks, search, a clock and an activity map.">
+    <meta name="color-scheme" content="dark light">
 
-    <meta name="theme-color" content="#19120b">
+    <meta name="theme-color" content="#17130e">
     <link rel="icon"
         href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%23fe8019'/><text x='50' y='70' font-size='56' text-anchor='middle' fill='%23331a00' font-family='monospace'>~</text></svg>">
 
-    <link rel="preload" href="assets/fonts/roboto-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="assets/fonts/roboto-flex-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="css/fonts.css">
-    <link rel="stylesheet" href="css/tokens.css">
+    <link rel="stylesheet" href="css/tones.css">
     <link rel="stylesheet" href="css/themes.css">
-    <link rel="stylesheet" href="css/sys.css">
-    <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="css/pixel.css">
 
     <script>
-        // Apply the saved theme before first paint to avoid a flash.
+        // Resolve the stored appearance before first paint so the page never
+        // flashes the amber fallback. js/store.js performs the real migration.
         (function () {
+            var root = document.documentElement;
+            var mode = 'dark';
+            var tone = 'amber';
+            var theme = '';
+            var prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
             try {
-                var raw = JSON.parse(localStorage.getItem('startpage.data.v2') || 'null');
-                var settings = (raw && raw.settings) || {};
-                var theme = settings.theme || 'dark';
-                var light = window.matchMedia('(prefers-color-scheme: light)').matches;
-                if (theme === 'system') theme = light ? 'light' : 'dark';
-                var mode = settings.colorMode;
-                if (mode !== 'light' && mode !== 'dark') {
-                    mode = theme === 'light' ? 'light' : 'dark';
+                var raw = localStorage.getItem('startpage.data.v3');
+                var data = raw ? JSON.parse(raw) : null;
+                if (data && data.settings) {
+                    var s = data.settings;
+                    theme = typeof s.theme === 'string' ? s.theme : '';
+                    tone = typeof s.tone === 'string' ? s.tone : 'amber';
+                    if (s.mode === 'light' || s.mode === 'dark') mode = s.mode;
+                    else if (s.mode === 'system') mode = prefersLight ? 'light' : 'dark';
+                } else {
+                    var old = localStorage.getItem('startpage.data.v2');
+                    var previous = old ? JSON.parse(old) : null;
+                    if (previous && previous.settings) {
+                        var p = previous.settings;
+                        if (p.theme === 'light' || p.theme === 'dark') mode = p.theme;
+                        else if (p.theme === 'system') mode = prefersLight ? 'light' : 'dark';
+                        else if (typeof p.theme === 'string' && p.theme) {
+                            theme = p.theme;
+                            mode = p.colorMode === 'light' ? 'light' : 'dark';
+                        }
+                    }
                 }
-                document.documentElement.dataset.theme = theme;
-                document.documentElement.dataset.colorMode = mode;
-            } catch (error) {
-                /* keep the default dark theme */
-            }
+            } catch (error) { /* storage can be disabled */ }
+            if (theme) root.setAttribute('data-theme', theme);
+            else root.setAttribute('data-tone', tone);
+            root.setAttribute('data-color-mode', mode);
+            root.style.colorScheme = mode;
         })();
     </script>
 </head>
 
 <body>
-    <header class="app-bar">
-        <a class="app-bar__brand" href="./" aria-label="startpage">
-            <span class="app-bar__prompt" aria-hidden="true">~/</span><span class="app-bar__name">startpage</span>
-        </a>
-
-        <div class="app-bar__actions">
-            <md-filled-tonal-icon-button class="ai-button ai-button--claude" href="https://claude.ai/new" target="_blank"
-                rel="noopener noreferrer" aria-label="Open Claude" title="Claude">
-                <span class="ai-loader" aria-hidden="true"></span>
-            </md-filled-tonal-icon-button>
-            <md-filled-tonal-icon-button class="ai-button ai-button--gemini" href="https://gemini.google.com/app"
-                target="_blank" rel="noopener noreferrer" aria-label="Open Gemini" title="Gemini">
-                <span class="ai-loader ai-loader--slow" aria-hidden="true"></span>
-            </md-filled-tonal-icon-button>
-            <md-filled-tonal-icon-button class="ai-button ai-button--chatgpt" href="https://chatgpt.com" target="_blank"
-                rel="noopener noreferrer" aria-label="Open ChatGPT" title="ChatGPT">
-                <span class="ai-loader ai-loader--fast" aria-hidden="true"></span>
-            </md-filled-tonal-icon-button>
-
-            <span class="app-bar__divider" aria-hidden="true"></span>
-
-            <md-icon-button id="theme-toggle" aria-label="Switch theme" title="Switch theme">
-                <md-icon data-icon="light_mode"></md-icon>
-            </md-icon-button>
-            <md-icon-button id="settings-button" aria-label="Open settings" title="Settings">
-                <md-icon data-icon="settings"></md-icon>
-            </md-icon-button>
-        </div>
-    </header>
-
-    <main class="layout">
-        <figure class="hero-art">
-            <div class="hero-art__frame">
-                <img id="hero-image" width="1000" height="1000"
-                    alt="A person sitting at a desk, petting a cat in front of a computer." fetchpriority="high">
+    <main class="px" id="app">
+        <header class="px-topline">
+            <a class="px-brand" href="./" aria-label="~/startpage">
+                <span class="px-brand-prompt">~/</span><span class="px-brand-name">startpage</span>
+            </a>
+            <div class="px-top-actions">
+                <button class="px-icon-btn" id="theme-toggle" type="button" data-icon="sun"
+                    data-i18n-label="common.theme" data-i18n-title="common.theme"></button>
+                <button class="px-icon-btn" id="settings-button" type="button" data-icon="settings"
+                    data-i18n-label="common.settings" data-i18n-title="common.settings"></button>
             </div>
-            <figcaption id="hero-caption" class="hero-art__caption">~/cat.gif</figcaption>
-        </figure>
+        </header>
 
-        <section class="content" aria-label="Start page">
-            <div class="clock">
-                <div id="clock-time" class="clock__time" aria-live="off"></div>
-                <div id="clock-date" class="clock__date"></div>
-            </div>
-
-            <form id="search-form" class="search" role="search" autocomplete="off">
-                <div class="search-bar">
-                    <span class="search-bar__icon" aria-hidden="true">
-                        <md-icon data-icon="search"></md-icon>
-                    </span>
-                    <input id="search-input" class="search-bar__input" type="text" name="q"
-                        placeholder="Search or enter address" aria-label="Search or enter address"
-                        aria-autocomplete="list" aria-controls="search-suggestions" aria-expanded="false"
-                        spellcheck="false" autocapitalize="off" autocomplete="off">
-                    <kbd class="search-bar__hint" aria-hidden="true">↵</kbd>
+        <section class="px-header">
+            <div class="px-header-lead">
+                <div class="px-date-badge" aria-hidden="true">
+                    <span class="px-date-day" id="date-day">1</span>
+                    <span class="px-date-month" id="date-month">Jan</span>
                 </div>
-                <div id="search-suggestions" class="suggestions" role="listbox" aria-label="Search suggestions"
-                    hidden></div>
-            </form>
+                <div class="px-header-text">
+                    <p class="px-eyebrow" id="header-greeting">Good morning</p>
+                    <h1 class="px-headline">
+                        <span class="px-clock" id="clock-time">00:00</span>
+                        <span class="px-headline-note" id="headline-note">0 links · 0 starred</span>
+                    </h1>
+                </div>
+            </div>
+            <button class="px-fab" id="add-link" type="button" aria-expanded="false"
+                aria-controls="quick-add-sheet">
+                <span class="px-icon" data-icon="plus"></span>
+                <span class="px-fab-label" data-i18n="bookmarks.add">Add link</span>
+            </button>
+        </section>
 
-            <div class="filters">
-                <md-chip-set id="bookmark-filters" aria-label="Filter bookmarks"></md-chip-set>
+        <div class="px-sheet" id="quick-add-sheet">
+            <div class="px-sheet-inner">
+                <div class="px-sheet-label" data-i18n="quick.title">Add a link</div>
+                <form id="quick-add-form" novalidate autocomplete="off">
+                    <div class="px-quick-grid">
+                        <label class="px-field">
+                            <span class="px-field-icon px-icon" data-icon="link"></span>
+                            <input class="px-input" id="quick-url" name="url" type="url" inputmode="url"
+                                autocomplete="off" spellcheck="false" required
+                                data-i18n-placeholder="quick.urlPlaceholder" data-i18n-label="quick.url">
+                        </label>
+                        <label class="px-field">
+                            <span class="px-field-icon px-icon" data-icon="edit"></span>
+                            <input class="px-input" id="quick-name" name="name" type="text" autocomplete="off"
+                                maxlength="120" data-i18n-placeholder="quick.namePlaceholder"
+                                data-i18n-label="quick.name">
+                        </label>
+                    </div>
+                    <div class="px-quick-bottom">
+                        <div class="px-quick-cats px-chips px-chips-sm" id="quick-cats" role="radiogroup"
+                            data-i18n-label="quick.category"></div>
+                        <button class="px-filled" type="submit">
+                            <span class="px-filled-label" data-i18n="quick.add">Add</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <form class="px-search" id="search-form" role="search" autocomplete="off">
+            <div class="px-search-field">
+                <span class="px-search-icon px-icon" data-icon="search"></span>
+                <input class="px-search-input" id="search-input" type="text" autocomplete="off" spellcheck="false"
+                    aria-autocomplete="list" aria-controls="search-panel" aria-expanded="false"
+                    data-i18n-placeholder="search.placeholder" data-i18n-label="search.label">
+                <kbd class="px-kbd">Ctrl K</kbd>
+            </div>
+            <div class="px-suggestions" id="search-panel" role="listbox" hidden
+                data-i18n-label="search.suggestions"></div>
+        </form>
+
+        <div class="px-meter">
+            <div class="px-wave" id="wave" aria-hidden="true"></div>
+            <div class="px-meter-note" id="meter-note">nothing starred yet</div>
+        </div>
+
+        <div class="px-controls">
+            <div class="px-chips" id="bookmark-filters" role="radiogroup"></div>
+            <button type="button" class="px-switch" id="show-urls" role="switch" aria-checked="false">
+                <span class="px-switch-track">
+                    <span class="px-switch-thumb">
+                        <span class="px-switch-check px-icon" data-icon="check"></span>
+                    </span>
+                </span>
+                <span class="px-switch-label" data-i18n="bookmarks.showUrls">URLs</span>
+            </button>
+        </div>
+
+        <div class="px-body">
+            <div class="px-main">
+                <section class="px-card px-agenda" aria-labelledby="bookmarks-title">
+                    <header class="px-agenda-head">
+                        <h2 class="px-agenda-title" id="bookmarks-title" data-i18n="bookmarks.title">Bookmarks</h2>
+                        <div class="px-tools">
+                            <button class="px-icon-btn" id="agenda-add" type="button" data-icon="plus"
+                                data-i18n-label="bookmarks.add"></button>
+                            <button class="px-icon-btn" id="agenda-settings" type="button" data-icon="settings"
+                                data-i18n-label="bookmarks.settings"></button>
+                        </div>
+                    </header>
+                    <div class="px-list" id="bookmarks"></div>
+                </section>
+
+                <section class="px-card" aria-labelledby="activity-title">
+                    <div class="px-heat-head">
+                        <h2 class="px-card-title px-card-title-flat" id="activity-title" data-i18n="activity.title">
+                            Activity</h2>
+                        <span class="px-heat-note" id="heat-note"></span>
+                    </div>
+                    <div class="px-heat" id="heatmap"></div>
+                    <div class="px-heat-detail" id="heat-detail">
+                        <div class="px-heat-detail-inner">
+                            <div class="px-detail-head">
+                                <span class="px-detail-date" id="heat-detail-date"></span>
+                                <span class="px-detail-count" id="heat-detail-count"></span>
+                            </div>
+                            <div class="px-detail-list" id="heat-detail-list"></div>
+                        </div>
+                    </div>
+                    <div class="px-heat-legend" id="heat-legend"></div>
+                </section>
             </div>
 
-            <div id="bookmarks" class="bookmarks"></div>
+            <div class="px-side">
+                <section class="px-card" aria-labelledby="jump-title">
+                    <h2 class="px-card-title" id="jump-title" data-i18n="jump.title">Jump to</h2>
+                    <div class="px-group" id="jump-group">
+                        <button type="button" class="px-button" data-jump="chatgpt">
+                            <span class="px-button-icon px-icon" data-icon="sparkles"></span>
+                            <span class="px-button-label" data-i18n="jump.chatgpt">ChatGPT</span>
+                        </button>
+                        <button type="button" class="px-button" data-jump="claude">
+                            <span class="px-button-icon px-icon" data-icon="asterisk"></span>
+                            <span class="px-button-label" data-i18n="jump.claude">Claude</span>
+                        </button>
+                        <button type="button" class="px-button" data-jump="gemini">
+                            <span class="px-button-icon px-icon" data-icon="star-four"></span>
+                            <span class="px-button-label" data-i18n="jump.gemini">Gemini</span>
+                        </button>
+                        <button type="button" class="px-button" data-jump="search">
+                            <span class="px-button-icon px-icon" data-icon="search"></span>
+                            <span class="px-button-label" data-i18n="jump.search">Search</span>
+                        </button>
+                    </div>
+                </section>
+
+                <section class="px-card" aria-labelledby="recent-title">
+                    <h2 class="px-card-title" id="recent-title" data-i18n="recent.title">Where you left off</h2>
+                    <div class="px-recent" id="recent-list"></div>
+                </section>
+
+                <section class="px-card px-media-card" aria-labelledby="artwork-title">
+                    <div class="px-media-head">
+                        <h2 class="px-card-title" id="artwork-title" data-i18n="artwork.current">On the wall</h2>
+                        <button class="px-icon-btn" id="artwork-change" type="button" data-icon="image"
+                            data-i18n-label="artwork.change"></button>
+                    </div>
+                    <div class="px-frame" id="artwork-frame" role="button" tabindex="0"
+                        data-i18n-label="artwork.choose">
+                        <img id="artwork-image" alt="" width="800" height="600">
+                        <div class="px-frame-veil">
+                            <div class="px-frame-caption" id="artwork-caption"></div>
+                        </div>
+                        <button class="px-frame-edit" id="artwork-edit" type="button" data-icon="image"
+                            data-i18n-label="artwork.change"></button>
+                    </div>
+                </section>
+            </div>
+        </div>
+
+        <section class="px-shelf" aria-labelledby="shelf-title">
+            <h2 class="px-card-title" id="shelf-title" data-i18n="shelf.starred">Starred</h2>
+            <div class="px-rail" id="shelf-rail"></div>
         </section>
     </main>
 
-    <md-fab id="add-link-fab" size="small" aria-label="Add a bookmark" title="Add a bookmark">
-        <md-icon data-icon="add" slot="icon"></md-icon>
-    </md-fab>
-
-    <md-dialog id="settings-dialog" class="settings-dialog" aria-label="Settings">
-        <div slot="content" data-settings-content class="settings-content">
-            <div class="settings-titlebar">
-                <md-icon-button class="settings-titlebar__close" data-settings-cancel aria-label="Close settings"
-                    title="Close settings">
-                    <md-icon data-icon="close"></md-icon>
-                </md-icon-button>
-                <div class="settings-titlebar__text">
-                    <span class="settings-titlebar__eyebrow">~/startpage</span>
-                    <span class="settings-titlebar__title">Settings</span>
-                </div>
-                <md-filled-button class="settings-titlebar__save" data-settings-save>Save</md-filled-button>
+    <aside class="px-settings" id="settings-panel" role="dialog" aria-modal="true"
+        aria-labelledby="settings-title" aria-hidden="true">
+        <header class="px-settings-bar">
+            <button class="px-icon-btn" id="settings-back" type="button" data-icon="chevron-left"
+                data-i18n-label="settings.back"></button>
+            <div class="px-settings-title">
+                <span class="px-settings-eyebrow" data-i18n="settings.eyebrow">~/startpage</span>
+                <span class="px-settings-name" id="settings-title" data-i18n="settings.title">Settings</span>
             </div>
-            <div class="settings-tabbar">
-                <md-tabs id="settings-tabs" aria-label="Settings sections">
-                    <md-primary-tab active>Bookmarks</md-primary-tab>
-                    <md-primary-tab>Appearance</md-primary-tab>
-                    <md-primary-tab>Data</md-primary-tab>
-                </md-tabs>
+            <button class="px-filled" id="settings-save" type="button">
+                <span class="px-filled-label" data-i18n="settings.save">Save</span>
+            </button>
+        </header>
+        <div class="px-settings-body">
+            <nav class="px-settings-nav" id="settings-nav"></nav>
+            <div class="px-settings-main" id="settings-main"></div>
+        </div>
+    </aside>
+
+    <div class="px-modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"
+        aria-hidden="true">
+        <div class="px-modal-card">
+            <h2 class="px-modal-title" id="modal-title"></h2>
+            <p class="px-modal-message" id="modal-message"></p>
+            <div class="px-modal-actions">
+                <button class="px-text-btn" id="modal-cancel" type="button" data-i18n="modal.cancel">Cancel</button>
+                <button class="px-filled" id="modal-confirm" type="button">
+                    <span class="px-filled-label" id="modal-confirm-label" data-i18n="modal.confirm">Confirm</span>
+                </button>
             </div>
         </div>
-    </md-dialog>
+    </div>
 
-    <md-dialog id="confirm-dialog" type="alert" aria-label="Confirmation">
-        <div slot="headline" data-confirm-title>Are you sure?</div>
-        <div slot="content" data-confirm-message class="md-body-medium"></div>
-        <div slot="actions">
-            <md-text-button data-confirm-cancel>Cancel</md-text-button>
-            <md-filled-button data-confirm-ok>Delete</md-filled-button>
-        </div>
-    </md-dialog>
-
-    <div id="snackbar" class="snackbar" role="status" aria-live="polite"></div>
+    <div class="px-snackbar" id="snackbar" role="status" aria-live="polite">
+        <span id="snackbar-text"></span>
+        <button class="px-snackbar-action" id="snackbar-action" type="button" hidden></button>
+    </div>
 
     <noscript>
-        <p class="noscript">This start page uses JavaScript to load your bookmarks.</p>
+        <div class="noscript">This start page uses JavaScript to load your bookmarks.</div>
     </noscript>
 
-    <script src="vendor/material.js"></script>
     <script type="module" src="js/main.js"></script>
 </body>
 

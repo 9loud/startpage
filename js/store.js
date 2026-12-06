@@ -1,14 +1,23 @@
-import {DEFAULT_SETTINGS, createDefaultCategories} from './defaults.js';
-import {THEME_VALUES, resolveTheme} from './themes.js';
+import {
+  DEFAULT_SETTINGS,
+  SEARCH_ENGINES,
+  createDefaultCategories,
+  findWallpaper,
+} from './defaults.js';
+import {normalizeLanguage} from './i18n.js';
+import {TONE_IDS} from './tone-core.js';
+import {THEMES, resolveTheme} from './themes.js';
 
-export const STORAGE_KEY = 'startpage.data.v2';
+/** v3 keeps the same bookmark shape as v2 and adds tone/mode/language. */
+export const STORAGE_KEY = 'startpage.data.v3';
+export const LEGACY_V2_KEY = 'startpage.data.v2';
 export const LEGACY_KEY = 'bookmarksData';
 
 /** @typedef {{id: string, text: string, url: string, starred: boolean}} Link */
 /** @typedef {{id: string, title: string, links: Link[]}} Category */
-/** @typedef {{type: 'default'|'url'|'upload', url: string, name: string}} Hero */
-/** @typedef {{theme: string, colorMode: 'dark'|'light', searchEngine: string, showSeconds: boolean, hero: Hero}} Settings */
-/** @typedef {{version: 2, settings: Settings, categories: Category[]}} StartPageState */
+/** @typedef {{type: 'default'|'url'|'upload'|'builtin', url: string, name: string, id: string}} Hero */
+/** @typedef {{tone: string, theme: string, mode: 'system'|'light'|'dark', searchEngine: string, showSeconds: boolean, showUrls: boolean, language: 'en'|'ru', hero: Hero}} Settings */
+/** @typedef {{version: 3, settings: Settings, categories: Category[]}} StartPageState */
 
 export function uid(prefix = 'id') {
   if (globalThis.crypto?.randomUUID) {
@@ -26,9 +35,16 @@ export function safeUrl(input) {
   const scheme = value.match(/^([a-z][a-z0-9+.-]*):/i);
   if (scheme) {
     const name = scheme[1].toLowerCase();
-    return name === 'http' || name === 'https' || name === 'mailto'
-      ? value
-      : '';
+    if (name === 'http' || name === 'https' || name === 'mailto') return value;
+    // `localhost:3000` and `example.com:8080` look like schemes but are hosts.
+    if (
+      /^(?:localhost|[\w-]+(?:\.[\w-]+)+|\d{1,3}(?:\.\d{1,3}){3}):\d+(?:[/?#].*)?$/i.test(
+        value,
+      )
+    ) {
+      return `https://${value}`;
+    }
+    return '';
   }
   return `https://${value.replace(/^\/+/, '')}`;
 }
@@ -62,39 +78,75 @@ function normalizeHero(raw) {
   if (source.type === 'url') {
     const url = safeUrl(source.url);
     return url
-      ? {type: 'url', url, name}
-      : {type: 'default', url: '', name: ''};
+      ? {type: 'url', url, name, id: ''}
+      : {type: 'default', url: '', name: '', id: ''};
   }
   if (source.type === 'upload') {
-    return {type: 'upload', url: '', name};
+    return {type: 'upload', url: '', name, id: ''};
   }
-  return {type: 'default', url: '', name: ''};
+  if (source.type === 'builtin' && findWallpaper(source.id)) {
+    return {type: 'builtin', url: '', name, id: source.id};
+  }
+  return {type: 'default', url: '', name: '', id: ''};
+}
+
+function normalizeMode(value, fallback = 'system') {
+  return value === 'light' || value === 'dark' || value === 'system'
+    ? value
+    : fallback;
 }
 
 /** @returns {StartPageState} */
 export function normalize(raw) {
-  const settings = {
-    ...DEFAULT_SETTINGS,
-    ...(raw?.settings && typeof raw.settings === 'object' ? raw.settings : {}),
-  };
-  if (!THEME_VALUES.includes(settings.theme)) {
-    settings.theme = DEFAULT_SETTINGS.theme;
-  }
-  if (!['duckduckgo', 'google', 'yandex', 'bing'].includes(settings.searchEngine)) {
+  const source =
+    raw?.settings && typeof raw.settings === 'object' ? raw.settings : {};
+  const settings = {...DEFAULT_SETTINGS, ...source};
+
+  settings.tone = TONE_IDS.includes(settings.tone) ? settings.tone : 'amber';
+  settings.theme =
+    typeof settings.theme === 'string' &&
+    THEMES.some((theme) => theme.id === settings.theme)
+      ? settings.theme
+      : '';
+  settings.mode = normalizeMode(settings.mode);
+  if (!Object.hasOwn(SEARCH_ENGINES, settings.searchEngine)) {
     settings.searchEngine = DEFAULT_SETTINGS.searchEngine;
   }
+  settings.language = normalizeLanguage(settings.language);
   settings.showSeconds = Boolean(settings.showSeconds);
+  settings.showUrls = Boolean(settings.showUrls);
   settings.hero = normalizeHero(settings.hero);
-  settings.colorMode = resolveTheme(
-    settings.theme,
-    globalThis.matchMedia?.('(prefers-color-scheme: light)')?.matches ?? false,
-  ).mode;
 
   const categories = Array.isArray(raw?.categories)
     ? raw.categories.map(normalizeCategory)
     : [];
 
-  return {version: 2, settings, categories};
+  return {version: 3, settings, categories};
+}
+
+/** The v2 settings were chosen from a theme catalogue, not from tones. */
+function migrateV2(raw) {
+  const source =
+    raw?.settings && typeof raw.settings === 'object' ? raw.settings : {};
+  const legacyTheme = source.theme;
+  const hasNamedTheme = THEMES.some((theme) => theme.id === legacyTheme);
+
+  let mode = normalizeMode(source.colorMode, '');
+  if (legacyTheme === 'light' || legacyTheme === 'dark') mode = legacyTheme;
+  else if (legacyTheme === 'system') mode = 'system';
+  else if (hasNamedTheme) mode = resolveTheme(legacyTheme).mode;
+
+  return normalize({
+    ...raw,
+    settings: {
+      ...source,
+      tone: 'amber',
+      theme: hasNamedTheme ? legacyTheme : '',
+      mode: mode || 'system',
+      language: source.language ?? 'en',
+      showUrls: source.showUrls ?? false,
+    },
+  });
 }
 
 function read(key) {
@@ -116,11 +168,16 @@ function defaultsState() {
 /** @returns {StartPageState} */
 export function loadState() {
   const stored = read(STORAGE_KEY);
-  if (stored) {
-    return normalize(stored);
+  if (stored) return normalize(stored);
+
+  const v2 = read(LEGACY_V2_KEY);
+  if (v2) {
+    const migrated = migrateV2(v2);
+    saveState(migrated);
+    return migrated;
   }
 
-  // Migrate the original array-shaped bookmarksData store.
+  // The original array-shaped bookmarksData store.
   const legacy = read(LEGACY_KEY);
   if (Array.isArray(legacy)) {
     const migrated = normalize({categories: legacy});
@@ -158,30 +215,29 @@ export function parseImport(text) {
   try {
     raw = JSON.parse(text);
   } catch {
-    throw new Error('The file is not valid JSON.');
+    throw new Error('invalid-json');
   }
-  if (Array.isArray(raw)) {
-    raw = {categories: raw};
-  }
+  if (Array.isArray(raw)) raw = {categories: raw};
   if (!raw || !Array.isArray(raw.categories)) {
-    throw new Error('No "categories" array found in the file.');
+    throw new Error('no-categories');
   }
-  const state = normalize(raw);
+  const state =
+    raw.version === 2 || raw.version === 1 ? migrateV2(raw) : normalize(raw);
   if (state.categories.length === 0) {
-    throw new Error('The file does not contain any categories.');
+    throw new Error('empty');
   }
   return state;
 }
 
 export function exportState(state) {
-  // Uploaded artwork lives in IndexedDB, and colorMode is derived on load, so
-  // neither belongs in the portable JSON.
-  const {hero: _hero, colorMode: _mode, ...settings} = state.settings;
+  // Uploaded artwork lives in IndexedDB, so it cannot travel in the JSON.
+  const {hero, ...settings} = state.settings;
+  const portableHero = hero.type === 'upload' ? {type: 'default'} : hero;
   return JSON.stringify(
     {
-      version: 2,
+      version: 3,
       exportedAt: new Date().toISOString(),
-      settings,
+      settings: {...settings, hero: portableHero},
       categories: state.categories,
     },
     null,

@@ -1,7 +1,10 @@
-import {SEARCH_ENGINES} from './defaults.js';
+import {SEARCH_ENGINES, WALLPAPERS} from './defaults.js';
+import {artworkSrc, resetUploadUrl} from './artwork.js';
 import {icon} from './icons.js';
-import {clearHeroImage, saveHeroImage} from './media.js';
-import {THEMES, THEME_GROUPS, BUILTIN_THEMES} from './themes.js';
+import {LANGUAGES, applyI18n, opensCount, t} from './i18n.js';
+import {saveHeroImage} from './media.js';
+import {TONE_IDS, findTone, swatchFor} from './tone-core.js';
+import {THEMES} from './themes.js';
 import {
   exportState,
   freshState,
@@ -11,6 +14,10 @@ import {
   uid,
 } from './store.js';
 
+const MAX_ARTWORK = 24 * 1024 * 1024;
+const TABS = ['links', 'appearance', 'data'];
+const TAB_ICONS = {links: 'link', appearance: 'palette', data: 'database'};
+
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -18,760 +25,1016 @@ function el(tag, className, text) {
   return node;
 }
 
-function textField(label, value, type = 'text') {
-  const field = document.createElement('md-outlined-text-field');
-  field.setAttribute('label', label);
-  field.type = type;
-  field.value = value ?? '';
-  return field;
+function clone(value) {
+  if (typeof structuredClone === 'function') return structuredClone(value);
+  return JSON.parse(JSON.stringify(value));
+}
+
+function iconNode(name, size = 20) {
+  const node = el('span', 'px-icon');
+  node.innerHTML = icon(name, {size});
+  return node;
 }
 
 function iconButton(name, label, onClick) {
-  const button = document.createElement('md-icon-button');
+  const button = el('button', 'px-icon-btn');
+  button.type = 'button';
+  button.innerHTML = icon(name, {size: 19});
   button.setAttribute('aria-label', label);
   button.title = label;
-  button.innerHTML = `<md-icon>${icon(name)}</md-icon>`;
   if (onClick) button.addEventListener('click', onClick);
   return button;
 }
 
-function textButton(name, label, onClick) {
-  const button = document.createElement('md-text-button');
-  button.innerHTML = `<md-icon slot="icon">${icon(name, {
-    size: 18,
-  })}</md-icon>${label}`;
-  button.addEventListener('click', onClick);
+function textButton(name, label, onClick, className = 'px-text-btn') {
+  const button = el('button', className);
+  button.type = 'button';
+  button.append(iconNode(name, 18), el('span', '', label));
+  if (onClick) button.addEventListener('click', onClick);
   return button;
 }
 
-/**
- * M3 confirmation dialog. Returns an async ask() helper.
- * @param {HTMLElement & {show: Function, close: Function}} dialog
- */
-export function createConfirm(dialog) {
-  const title = dialog.querySelector('[data-confirm-title]');
-  const message = dialog.querySelector('[data-confirm-message]');
-  const ok = dialog.querySelector('[data-confirm-ok]');
-  const cancel = dialog.querySelector('[data-confirm-cancel]');
-  let resolveCurrent = null;
+function filledButton(label, onClick, danger = false) {
+  const button = el('button', `px-filled${danger ? ' danger' : ''}`);
+  button.type = 'button';
+  button.append(el('span', 'px-filled-label', label));
+  if (onClick) button.addEventListener('click', onClick);
+  return button;
+}
 
-  function settle(value) {
-    if (!resolveCurrent) return;
-    const resolve = resolveCurrent;
-    resolveCurrent = null;
+function field(input, iconName) {
+  const wrap = el('label', 'px-field px-field-sm');
+  if (iconName) wrap.append(iconNode(iconName, 18));
+  wrap.append(input);
+  return wrap;
+}
+
+function textInput(value, {label, placeholder, onInput, type = 'text'} = {}) {
+  const input = el('input', 'px-input');
+  input.type = type;
+  input.value = value ?? '';
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  if (label) input.setAttribute('aria-label', label);
+  if (placeholder) input.placeholder = placeholder;
+  if (onInput) input.addEventListener('input', () => onInput(input.value));
+  return input;
+}
+
+function switchControl(label, on, onChange, {hideLabel = false} = {}) {
+  const button = el('button', `px-switch${on ? ' on' : ''}`);
+  button.type = 'button';
+  button.setAttribute('role', 'switch');
+  button.setAttribute('aria-checked', String(on));
+  button.setAttribute('aria-label', label);
+  const track = el('span', 'px-switch-track');
+  const thumb = el('span', 'px-switch-thumb');
+  const check = el('span', 'px-switch-check px-icon');
+  check.innerHTML = icon('check', {size: 14});
+  thumb.append(check);
+  track.append(thumb);
+  button.append(track);
+  if (!hideLabel) button.append(el('span', 'px-switch-label', label));
+  button.addEventListener('click', () => {
+    const next = !button.classList.contains('on');
+    button.classList.toggle('on', next);
+    button.setAttribute('aria-checked', String(next));
+    onChange(next);
+  });
+  return button;
+}
+
+function segmented(options, selected, onPick) {
+  const group = el('div', 'px-segmented');
+  group.setAttribute('role', 'radiogroup');
+  for (const option of options) {
+    const isSelected = option.value === selected;
+    const button = el('button', `px-segment${isSelected ? ' selected' : ''}`);
+    button.type = 'button';
+    button.dataset.value = option.value;
+    button.setAttribute('role', 'radio');
+    button.setAttribute('aria-checked', String(isSelected));
+    if (isSelected) {
+      const check = el('span', 'px-segment-check px-icon');
+      check.innerHTML = icon('check', {size: 16});
+      button.append(check);
+    }
+    button.append(el('span', 'px-segment-label', option.label));
+    button.addEventListener('click', () => onPick(option.value));
+    group.append(button);
+  }
+  return group;
+}
+
+function settingsRow(label, hint, control) {
+  const row = el('div', 'px-settings-row');
+  const text = el('div', 'px-settings-row-text');
+  text.append(el('span', 'px-settings-row-label', label));
+  if (hint) text.append(el('span', 'px-settings-row-hint', hint));
+  row.append(text);
+  if (control) row.append(control);
+  return row;
+}
+
+function section(title, hint) {
+  const node = el('section', 'px-settings-section');
+  if (title) node.append(el('h3', 'px-settings-section-title', title));
+  if (hint) node.append(el('p', 'px-settings-hint', hint));
+  return node;
+}
+
+/** Confirmation modal. Returns a promise resolved with the user's choice. */
+export function createConfirm({
+  modal,
+  titleElement,
+  messageElement,
+  confirmElement,
+  confirmLabelElement,
+  cancelButton,
+  confirmButton,
+}) {
+  let settle = null;
+
+  function finish(value) {
+    if (!settle) return;
+    const resolve = settle;
+    settle = null;
+    modal.classList.remove('open');
+    modal.setAttribute('aria-hidden', 'true');
+    document.removeEventListener('keydown', onKey, true);
     resolve(value);
   }
 
-  ok.addEventListener('click', () => {
-    settle(true);
-    dialog.close();
-  });
-  cancel.addEventListener('click', () => {
-    settle(false);
-    dialog.close();
-  });
-  dialog.addEventListener('close', () => settle(false));
+  function onKey(event) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      finish(false);
+    }
+  }
 
-  return function ask({
-    titleText = 'Are you sure?',
-    messageText = '',
-    confirmLabel = 'Delete',
-    danger = true,
-  } = {}) {
-    if (dialog.open) return Promise.resolve(false);
-    if (title) title.textContent = titleText;
-    if (message) message.textContent = messageText;
-    ok.textContent = confirmLabel;
-    ok.classList.toggle('danger', danger);
-    cancel.textContent = 'Cancel';
-    dialog.show();
+  cancelButton.addEventListener('click', () => finish(false));
+  confirmButton.addEventListener('click', () => finish(true));
+  modal.addEventListener('click', (event) => {
+    if (event.target === modal) finish(false);
+  });
+
+  return function confirm({
+    title,
+    message,
+    confirmLabel = 'Confirm',
+    danger = false,
+  }) {
+    titleElement.textContent = title;
+    messageElement.textContent = message;
+    confirmLabelElement.textContent = confirmLabel;
+    confirmElement.classList.toggle('danger', danger);
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
+    document.addEventListener('keydown', onKey, true);
+    requestAnimationFrame(() => cancelButton.focus());
     return new Promise((resolve) => {
-      resolveCurrent = resolve;
+      settle = resolve;
     });
   };
 }
 
-/** Lightweight M3 snackbar with an optional action. */
+/** Bottom snackbar with an optional single action. */
 export function createSnackbar(element) {
-  let timeout = 0;
+  const textElement = element.querySelector('#snackbar-text');
+  const actionElement = element.querySelector('#snackbar-action');
+  let timer = 0;
+  let actionHandler = null;
 
   function hide() {
+    window.clearTimeout(timer);
     element.classList.remove('show');
-    window.clearTimeout(timeout);
+    actionHandler = null;
+    window.setTimeout(() => {
+      if (!element.classList.contains('show')) actionElement.hidden = true;
+    }, 260);
   }
 
-  return {
-    show(message, {actionLabel, onAction, duration = 3600} = {}) {
-      element.replaceChildren();
+  function show(message, {actionLabel = '', onAction = null, duration = 3600} = {}) {
+    textElement.textContent = message;
+    actionHandler = onAction;
+    actionElement.hidden = !actionLabel;
+    actionElement.textContent = actionLabel;
+    element.classList.add('show');
+    window.clearTimeout(timer);
+    if (duration > 0) timer = window.setTimeout(hide, duration);
+  }
 
-      const label = el('span', 'snackbar__label md-body-medium', message);
-      element.append(label);
+  actionElement.addEventListener('click', () => {
+    const handler = actionHandler;
+    hide();
+    handler?.();
+  });
 
-      if (actionLabel) {
-        const action = el('button', 'snackbar__action md-label-large', actionLabel);
-        action.type = 'button';
-        action.addEventListener('click', () => {
-          onAction?.();
-          hide();
-        });
-        element.append(action);
-      }
-
-      element.classList.add('show');
-      window.clearTimeout(timeout);
-      timeout = window.setTimeout(hide, duration);
-    },
-    hide,
-  };
+  return {show, hide};
 }
 
 /**
- * Settings screen with three sections: bookmarks, appearance and data.
- *
- * @param {{
- *   dialog: any,
- *   tabs: any,
- *   getState: () => import('./store.js').StartPageState,
- *   onSave: (state: import('./store.js').StartPageState) => void,
- *   confirm: (options: object) => Promise<boolean>,
- *   toast: (message: string, options?: object) => void,
- *   previewTheme?: (theme: string) => void,
- *   endThemePreview?: () => void,
- *   getHeroSrc?: () => string,
- *   onHeroChange?: () => Promise<void> | void,
- * }} options
+ * Full-screen settings. The component owns a draft copy of the state, applies
+ * tone/mode/language changes live through `onPreview`, and only persists when
+ * Save is pressed.
  */
 export function createSettings({
-  dialog,
-  tabs,
+  panel,
+  nav,
+  main,
+  saveButton,
+  backButton,
   getState,
+  onPreview,
   onSave,
+  onClose,
   confirm,
   toast,
-  previewTheme,
-  endThemePreview,
-  getHeroSrc,
-  onHeroChange,
+  history,
+  onHistoryCleared,
 }) {
-  const panel = dialog.querySelector('[data-settings-content]');
-  const cancelButton = dialog.querySelector('[data-settings-cancel]');
-  const saveButton = dialog.querySelector('[data-settings-save]');
-
-  const MAX_HERO_BYTES = 24 * 1024 * 1024;
-
-  const heroFileInput = document.createElement('input');
-  heroFileInput.type = 'file';
-  heroFileInput.accept = 'image/*,.gif';
-  heroFileInput.hidden = true;
-  dialog.append(heroFileInput);
-
-  /** @type {import('./store.js').StartPageState | null} */
   let draft = null;
-  let activeTab = 0;
+  let base = null;
+  let activeTab = 'links';
+  let themesOpen = false;
+  let busy = false;
+  let artToken = 0;
 
-  const sections = document.createElement('div');
-  sections.className = 'settings-panels';
+  const body = panel.querySelector('.px-settings-body');
 
-  const bookmarksPanel = el('section', 'settings-panel');
-  bookmarksPanel.dataset.panel = '0';
-  const appearancePanel = el('section', 'settings-panel');
-  appearancePanel.dataset.panel = '1';
-  const dataPanel = el('section', 'settings-panel');
-  dataPanel.dataset.panel = '2';
-  sections.append(bookmarksPanel, appearancePanel, dataPanel);
+  const lang = () => draft?.settings.language ?? 'en';
+  const tr = (key, vars) => t(lang(), key, vars);
 
-  // The tab bar stays in the markup; add the scrolling panels below it.
-  panel.append(sections);
+  function isOpen() {
+    return panel.classList.contains('open');
+  }
 
-  const categoriesMount = el('div', 'settings-categories');
-  const addCategoryRow = el('div', 'settings-add-row');
-  bookmarksPanel.append(
-    el(
-      'p',
-      'settings-hint md-body-small',
-      'Reorder links with the arrows. Changes apply on Save.',
-    ),
-    categoriesMount,
-    addCategoryRow,
-  );
-  addCategoryRow.append(
-    textButton('add', 'Add category', () => {
-      if (!draft) return;
-      const category = {
-        id: uid('cat'),
-        title: 'New category',
-        links: [],
-      };
-      draft.categories.push(category);
-      renderCategories();
-      focusAfterRender(
-        `.settings-category[data-category="${CSS.escape(category.id)}"] md-outlined-text-field`,
-        {scroll: true},
-      );
-    }),
-  );
+  function isDirty() {
+    return Boolean(draft) && JSON.stringify(draft) !== JSON.stringify(base);
+  }
 
-  const dataDescription = el(
-    'p',
-    'settings-hint md-body-small',
-    'Bookmarks are stored in this browser (localStorage). Export a JSON copy to move them to another device or origin.',
-  );
-  const dataActions = el('div', 'settings-data-actions');
-  const fileInput = document.createElement('input');
-  fileInput.type = 'file';
-  fileInput.accept = 'application/json,.json';
-  fileInput.hidden = true;
-  dataPanel.append(dataDescription, dataActions, fileInput);
-  let importedNotice = '';
+  function findCategory(id) {
+    return draft.categories.find((category) => category.id === id);
+  }
 
-  dataActions.append(
-    textButton('download', 'Export JSON', () => exportData()),
-    textButton('upload', 'Import JSON', () => fileInput.click()),
-    textButton('restart', 'Reset to defaults', () => resetData()),
-  );
-  dataActions.lastElementChild?.style.setProperty(
-    '--md-text-button-label-text-color',
-    'var(--md-sys-color-error)',
-  );
+  function findLink(categoryId, linkId) {
+    return findCategory(categoryId)?.links.find((link) => link.id === linkId);
+  }
 
-  tabs.addEventListener('change', () => {
-    activeTab = tabs.activeTabIndex ?? 0;
-    syncPanels();
-  });
-
-  cancelButton.addEventListener('click', () => dialog.close());
-  saveButton.addEventListener('click', () => commit());
-
-  dialog.addEventListener('close', () => {
-    draft = null;
-    endThemePreview?.();
-  });
-
-  function syncPanels() {
-    for (const section of sections.querySelectorAll('.settings-panel')) {
-      section.hidden = Number(section.dataset.panel) !== activeTab;
+  function render(options = {}) {
+    if (!draft) return;
+    const top = body?.scrollTop ?? 0;
+    buildNav();
+    buildMain();
+    if (body) {
+      body.scrollTop = top;
+      if (options.focus) {
+        requestAnimationFrame(() => {
+          const target = body.querySelector(options.focus);
+          target?.focus();
+          target?.scrollIntoView({block: 'nearest'});
+        });
+      }
     }
   }
 
-  /** @param {import('./store.js').StartPageState} state */
-  function clone(state) {
-    return JSON.parse(JSON.stringify(state));
+  function buildNav() {
+    nav.replaceChildren();
+    nav.setAttribute('aria-label', tr('settings.title'));
+    for (const tab of TABS) {
+      const button = el('button', `px-nav-button${tab === activeTab ? ' active' : ''}`);
+      button.type = 'button';
+      button.dataset.tab = tab;
+      button.innerHTML = icon(TAB_ICONS[tab], {size: 20});
+      button.append(el('span', '', tr(`settings.tab.${tab}`)));
+      button.addEventListener('click', () => {
+        if (activeTab === tab) return;
+        activeTab = tab;
+        render();
+      });
+      nav.append(button);
+    }
   }
 
-  function renderCategories() {
-    if (!draft) return;
-    categoriesMount.replaceChildren();
+  function buildMain() {
+    main.replaceChildren();
+    if (activeTab === 'links') {
+      main.append(buildLinks());
+    } else if (activeTab === 'appearance') {
+      main.append(buildAppearance());
+      paintArtwork();
+    } else {
+      main.append(buildData());
+    }
+  }
+
+  /* ── Links ─────────────────────────────────────────────── */
+
+  function buildLinks() {
+    const fragment = document.createDocumentFragment();
+    const intro = section(tr('settings.tab.links'), tr('settings.links.intro'));
 
     if (draft.categories.length === 0) {
-      const empty = el(
-        'p',
-        'settings-empty md-body-medium',
-        'No categories yet. Add one to get started.',
-      );
-      categoriesMount.append(empty);
-      return;
+      intro.append(el('p', 'px-settings-hint', tr('settings.links.empty')));
     }
 
-    draft.categories.forEach((category, categoryIndex) => {
-      categoriesMount.append(renderCategory(category, categoryIndex));
+    draft.categories.forEach((category, index) => {
+      intro.append(buildCategory(category, index));
     });
+
+    intro.append(
+      textButton('plus', tr('settings.links.addCategory'), () => {
+        const category = {
+          id: uid('cat'),
+          title: tr('settings.links.newCategory'),
+          links: [],
+        };
+        draft.categories.push(category);
+        render({
+          focus: `[data-category="${CSS.escape(category.id)}"] [data-cat-title]`,
+        });
+      }),
+    );
+
+    fragment.append(intro);
+    return fragment;
   }
 
-  /**
-   * Restores focus after a re-render (the fields are rebuilt). Keeps keyboard
-   * and screen-reader users on the row they were editing.
-   */
-  function focusAfterRender(selector, {scroll = false} = {}) {
-    requestAnimationFrame(() => {
-      const element = panel.querySelector(selector);
-      if (!element) return;
-      if (scroll) element.scrollIntoView({block: 'center'});
-      element.focus();
+  function buildCategory(category, index) {
+    const node = el('div', 'px-category');
+    node.dataset.category = category.id;
+
+    const head = el('div', 'px-category-head');
+    const title = textInput(category.title, {
+      label: tr('settings.links.categoryName'),
+      placeholder: tr('settings.links.categoryName'),
+      onInput: (value) => {
+        category.title = value;
+      },
     });
-  }
+    title.dataset.catTitle = '';
+    head.append(field(title, 'folder'));
 
-  function renderCategory(category, categoryIndex) {
-    const block = el('div', 'settings-category');
-    block.dataset.category = category.id;
-
-    const head = el('div', 'settings-category__head');
-    const title = textField('Category name', category.title);
-    title.classList.add('settings-category__title');
-    title.addEventListener('input', () => {
-      category.title = title.value;
+    const tools = el('div', 'px-category-tools');
+    const up = iconButton('arrow-up', tr('settings.links.moveUp'), () => {
+      if (index === 0) return;
+      draft.categories[index] = draft.categories[index - 1];
+      draft.categories[index - 1] = category;
+      render({focus: `[data-category="${CSS.escape(category.id)}"] [data-cat-title]`});
     });
-    head.append(title);
-
-    const remove = iconButton('delete', `Delete ${category.title}`, async () => {
-      const shouldDelete = await confirm({
-        titleText: 'Delete category?',
-        messageText: `“${category.title}” and its ${category.links.length} link(s) will be removed.`,
-        confirmLabel: 'Delete',
+    up.disabled = index === 0;
+    const down = iconButton('arrow-down', tr('settings.links.moveDown'), () => {
+      if (index === draft.categories.length - 1) return;
+      draft.categories[index] = draft.categories[index + 1];
+      draft.categories[index + 1] = category;
+      render({focus: `[data-category="${CSS.escape(category.id)}"] [data-cat-title]`});
+    });
+    down.disabled = index === draft.categories.length - 1;
+    const remove = iconButton('trash', tr('settings.links.deleteCategory'), async () => {
+      const ok = await confirm({
+        title: tr('settings.links.deleteCategoryQ'),
+        message: tr('settings.links.deleteCategoryMsg', {
+          title: category.title,
+          n: category.links.length,
+        }),
+        confirmLabel: tr('modal.delete'),
+        danger: true,
       });
-      if (!shouldDelete || !draft) return;
-      draft.categories.splice(categoryIndex, 1);
-      renderCategories();
-      focusAfterRender('.settings-add-row md-text-button', {scroll: true});
+      if (!ok) return;
+      draft.categories = draft.categories.filter((entry) => entry.id !== category.id);
+      render();
     });
-    head.append(remove);
-    block.append(head);
+    remove.classList.add('px-danger');
+    tools.append(up, down, remove);
+    head.append(tools);
+    node.append(head);
 
-    const links = el('div', 'settings-links');
+    const links = el('div', 'px-category-links');
+    if (category.links.length === 0) {
+      links.append(el('p', 'px-settings-hint', tr('settings.links.emptyCategory')));
+    }
     category.links.forEach((link, linkIndex) => {
-      links.append(renderLink(category, link, linkIndex));
+      links.append(buildLink(category, link, linkIndex));
     });
-    block.append(links);
-
-    const addLink = textButton('add', 'Add link', () => {
-      const link = {id: uid('link'), text: '', url: '', starred: false};
-      category.links.push(link);
-      renderCategories();
-      focusAfterRender(
-        `.settings-link[data-link="${CSS.escape(link.id)}"] md-outlined-text-field`,
-        {scroll: true},
-      );
-    });
-    addLink.classList.add('settings-add-link');
-    block.append(addLink);
-
-    return block;
+    links.append(
+      textButton('plus', tr('settings.links.addLink'), () => {
+        const link = {id: uid('link'), text: '', url: '', starred: false};
+        category.links.push(link);
+        render({
+          focus: `[data-link="${CSS.escape(link.id)}"] [data-link-text]`,
+        });
+      }),
+    );
+    node.append(links);
+    return node;
   }
 
-  function renderLink(category, link, linkIndex) {
-    const row = el('div', 'settings-link');
+  function buildLink(category, link, index) {
+    const row = el('div', 'px-link-edit');
     row.dataset.link = link.id;
 
-    const label = textField('Label', link.text);
-    label.classList.add('settings-link__label');
-    label.addEventListener('input', () => {
-      link.text = label.value;
-    });
-
-    const url = textField('URL', link.url, 'url');
-    url.classList.add('settings-link__url');
-    url.addEventListener('input', () => {
-      link.url = url.value;
-    });
-
-    const star = iconButton(
-      link.starred ? 'star' : 'star_border',
-      `${link.starred ? 'Unstar' : 'Star'} ${link.text || 'link'}`,
-      () => {
-        link.starred = !link.starred;
-        renderCategories();
-        focusAfterRender(
-          `.settings-link[data-link="${CSS.escape(link.id)}"] [data-action="star"]`,
-        );
+    const nameField = el('label', 'px-field-label');
+    nameField.append(el('span', 'px-field-caption', tr('settings.links.name')));
+    const nameInput = textInput(link.text, {
+      label: tr('settings.links.name'),
+      placeholder: tr('settings.links.name'),
+      onInput: (value) => {
+        link.text = value;
       },
-    );
-    star.dataset.action = 'star';
-    star.classList.toggle('is-starred', link.starred);
-
-    const up = iconButton('arrow_upward', 'Move link up', () => {
-      if (linkIndex === 0) return;
-      const [moved] = category.links.splice(linkIndex, 1);
-      category.links.splice(linkIndex - 1, 0, moved);
-      renderCategories();
-      focusAfterRender(
-        `.settings-link[data-link="${CSS.escape(link.id)}"] [data-action="up"]`,
-      );
     });
-    up.dataset.action = 'up';
-    up.disabled = linkIndex === 0;
+    nameInput.dataset.linkText = '';
+    nameField.append(field(nameInput));
 
-    const down = iconButton('arrow_downward', 'Move link down', () => {
-      if (linkIndex === category.links.length - 1) return;
-      const [moved] = category.links.splice(linkIndex, 1);
-      category.links.splice(linkIndex + 1, 0, moved);
-      renderCategories();
-      focusAfterRender(
-        `.settings-link[data-link="${CSS.escape(link.id)}"] [data-action="down"]`,
-      );
+    const urlField = el('label', 'px-field-label');
+    urlField.append(el('span', 'px-field-caption', tr('settings.links.url')));
+    const urlInput = textInput(link.url, {
+      label: tr('settings.links.url'),
+      placeholder: 'https://example.com',
+      onInput: (value) => {
+        link.url = value;
+      },
     });
-    down.dataset.action = 'down';
-    down.disabled = linkIndex === category.links.length - 1;
-
-    const remove = iconButton('close', 'Delete link', () => {
-      category.links.splice(linkIndex, 1);
-      renderCategories();
-      focusAfterRender(
-        `.settings-category[data-category="${CSS.escape(category.id)}"] .settings-add-link`,
-        {scroll: true},
-      );
+    urlInput.dataset.linkUrl = '';
+    urlInput.addEventListener('blur', () => {
+      const safe = safeUrl(urlInput.value);
+      if (safe && safe !== urlInput.value) {
+        urlInput.value = safe;
+        link.url = safe;
+      }
     });
-    remove.dataset.action = 'delete';
+    urlField.append(field(urlInput));
 
-    const tools = el('div', 'settings-link__tools');
-    tools.append(star, up, down, remove);
+    const tools = el('div', 'px-link-edit-tools');
+    const up = iconButton('arrow-up', tr('settings.links.moveUp'), () => {
+      if (index === 0) return;
+      category.links[index] = category.links[index - 1];
+      category.links[index - 1] = link;
+      render({focus: `[data-link="${CSS.escape(link.id)}"] [data-link-text]`});
+    });
+    up.disabled = index === 0;
+    const down = iconButton('arrow-down', tr('settings.links.moveDown'), () => {
+      if (index === category.links.length - 1) return;
+      category.links[index] = category.links[index + 1];
+      category.links[index + 1] = link;
+      render({focus: `[data-link="${CSS.escape(link.id)}"] [data-link-text]`});
+    });
+    down.disabled = index === category.links.length - 1;
+    const remove = iconButton('trash', tr('settings.links.deleteLink'), () => {
+      category.links = category.links.filter((entry) => entry.id !== link.id);
+      render();
+    });
+    remove.classList.add('px-danger');
+    tools.append(up, down, remove);
 
-    row.append(label, url, tools);
+    row.append(nameField, urlField, tools);
     return row;
   }
 
-  function renderAppearance() {
-    if (!draft) return;
-    appearancePanel.replaceChildren();
+  /* ── Appearance ────────────────────────────────────────── */
 
-    appearancePanel.append(
-      el('h3', 'settings-subhead md-title-small', 'Theme'),
-      el(
-        'p',
-        'settings-hint md-body-small',
-        'The palettes come from the Zenith theme engine and are expanded into Material 3 colour roles. Pick one to preview it, then press Save.',
-      ),
-    );
+  function buildAppearance() {
+    const fragment = document.createDocumentFragment();
 
-    const groups = [
-      ['Built-in', BUILTIN_THEMES],
-      ...THEME_GROUPS.map((group) => [
-        group,
-        THEMES.filter((theme) => theme.group === group),
-      ]),
-    ];
+    /* Tone + mode */
+    const tone = section(tr('settings.tone.title'), tr('settings.tone.hint'));
+    const toneRow = el('div', 'px-tone-row');
+    const swatches = el('div', 'px-swatches');
+    swatches.setAttribute('role', 'radiogroup');
+    swatches.setAttribute('aria-label', tr('settings.tone.title'));
 
-    for (const [groupName, entries] of groups) {
-      if (entries.length === 0) continue;
-      const section = el('section', 'theme-section');
-      section.append(el('h4', 'theme-section__title md-label-medium', groupName));
-      const grid = el('div', 'theme-grid');
-      for (const theme of entries) grid.append(themeTile(theme));
-      section.append(grid);
-      appearancePanel.append(section);
-    }
-
-    appearancePanel.append(
-      el('h3', 'settings-subhead md-title-small', 'Search engine'),
-      el(
-        'p',
-        'settings-hint md-body-small',
-        'Used for anything that does not look like a URL.',
-      ),
-    );
-
-    const engineGroup = el('div', 'settings-choice-group settings-choice-group--grid');
-    for (const [value, config] of Object.entries(SEARCH_ENGINES)) {
-      const label = el('label', 'settings-choice');
-      const radio = document.createElement('md-radio');
-      radio.name = 'settings-engine';
-      radio.value = value;
-      radio.checked = draft.settings.searchEngine === value;
-      radio.addEventListener('change', () => {
-        if (!draft || !radio.checked) return;
-        draft.settings.searchEngine = value;
-        for (const item of engineGroup.querySelectorAll('md-radio')) {
-          item.checked = item === radio;
-        }
-      });
-      label.append(radio, el('span', 'md-body-medium', config.label));
-      engineGroup.append(label);
-    }
-    appearancePanel.append(engineGroup);
-
-    appearancePanel.append(
-      el('h3', 'settings-subhead md-title-small', 'Clock'),
-      el('p', 'settings-hint md-body-small', '12-hour format is always used.'),
-    );
-
-    const secondsRow = el('label', 'settings-choice settings-choice--switch');
-    const seconds = document.createElement('md-switch');
-    seconds.selected = draft.settings.showSeconds;
-    seconds.addEventListener('change', () => {
-      if (draft) draft.settings.showSeconds = seconds.selected;
-    });
-    secondsRow.append(seconds, el('span', 'md-body-medium', 'Show seconds'));
-    appearancePanel.append(secondsRow);
-
-    appearancePanel.append(
-      el('h3', 'settings-subhead md-title-small', 'Artwork'),
-      el(
-        'p',
-        'settings-hint md-body-small',
-        'Swap the GIF for any image: static or animated. Uploads are stored in this browser and apply right away. Up to 24 MB.',
-      ),
-      renderArtwork(),
-    );
-  }
-
-  /** @param {{id: string, name: string, preview?: object, bg?: string, surface?: string, primary?: string, textMain?: string, border?: string}} theme */
-  function themeTile(theme) {
-    const preview = theme.preview ?? {
-      bg: theme.bg,
-      surface: theme.surface,
-      primary: theme.primary,
-      text: theme.textMain,
-      border: theme.border,
-    };
-
-    const tile = document.createElement('button');
-    tile.type = 'button';
-    tile.className = 'theme-tile';
-    tile.dataset.themeId = theme.id;
-    tile.setAttribute('aria-pressed', String(draft.settings.theme === theme.id));
-    tile.title = theme.name;
-
-    const swatch = el('span', 'theme-tile__preview');
-    swatch.style.setProperty('--pv-bg', preview.bg);
-    swatch.style.setProperty('--pv-surface', preview.surface);
-    swatch.style.setProperty('--pv-primary', preview.primary);
-    swatch.style.setProperty('--pv-text', preview.text);
-    if (preview.border) swatch.style.setProperty('--pv-border', preview.border);
-    swatch.append(
-      el('span', 'theme-tile__bar'),
-      el('span', 'theme-tile__dot'),
-      el('span', 'theme-tile__dot theme-tile__dot--soft'),
-    );
-
-    const row = el('span', 'theme-tile__row');
-    row.append(el('span', 'theme-tile__name', theme.name));
-    const check = el('md-icon', 'theme-tile__check');
-    check.innerHTML = icon('check', {size: 18});
-    check.setAttribute('aria-hidden', 'true');
-    row.append(check);
-
-    tile.append(swatch, row);
-    tile.addEventListener('click', () => {
-      if (!draft) return;
-      draft.settings.theme = theme.id;
-      for (const other of appearancePanel.querySelectorAll('.theme-tile')) {
-        other.setAttribute(
-          'aria-pressed',
-          String(other.dataset.themeId === theme.id),
-        );
+    for (const toneId of TONE_IDS) {
+      const meta = findTone(toneId);
+      const selected = !draft.settings.theme && draft.settings.tone === toneId;
+      const button = el('button', `px-swatch${selected ? ' selected' : ''}`);
+      button.type = 'button';
+      button.dataset.tone = toneId;
+      button.setAttribute('role', 'radio');
+      button.setAttribute('aria-checked', String(selected));
+      button.setAttribute('aria-label', meta.label);
+      button.title = meta.label;
+      const colors = swatchFor(toneId);
+      const fill = el('span', 'px-swatch-fill');
+      fill.style.background = `conic-gradient(from -90deg, ${colors.primary} 0 33.33%, ${colors.secondary} 33.33% 66.66%, ${colors.tertiary} 66.66% 100%)`;
+      button.append(fill);
+      if (selected) {
+        const check = el('span', 'px-icon px-swatch-check');
+        check.innerHTML = icon('check', {size: 18});
+        button.append(check);
       }
-      previewTheme?.(theme.id);
-    });
+      button.addEventListener('click', () => {
+        draft.settings.theme = '';
+        draft.settings.tone = toneId;
+        onPreview(draft.settings);
+        render();
+      });
+      swatches.append(button);
+    }
+    toneRow.append(swatches);
+    tone.append(toneRow);
+    tone.append(
+      settingsRow(
+        tr('settings.mode.label'),
+        '',
+        segmented(
+          [
+            {value: 'system', label: tr('settings.mode.system')},
+            {value: 'light', label: tr('settings.mode.light')},
+            {value: 'dark', label: tr('settings.mode.dark')},
+          ],
+          draft.settings.mode,
+          (value) => {
+            draft.settings.mode = value;
+            onPreview(draft.settings);
+            render();
+          },
+        ),
+      ),
+    );
+    fragment.append(tone);
 
-    return tile;
+    /* Ready-made themes */
+    const themesSection = section();
+    const drawerId = 'ready-themes';
+    const toggle = el('button', 'px-text-btn');
+    toggle.type = 'button';
+    toggle.setAttribute('aria-expanded', String(themesOpen));
+    toggle.setAttribute('aria-controls', drawerId);
+    toggle.innerHTML = icon(themesOpen ? 'chevron-up' : 'chevron-down', {size: 18});
+    const toggleLabel = el('span', '', tr('settings.themes.toggle'));
+    toggleLabel.append(el('span', 'px-theme-count', tr('settings.themes.count', {n: THEMES.length})));
+    toggle.append(toggleLabel);
+    toggle.addEventListener('click', () => {
+      themesOpen = !themesOpen;
+      render();
+    });
+    themesSection.append(toggle);
+
+    const drawer = el('div', `px-theme-drawer${themesOpen ? ' open' : ''}`);
+    drawer.id = drawerId;
+    const drawerInner = el('div', 'px-theme-drawer-inner');
+    const grid = el('div', 'px-theme-grid');
+    grid.setAttribute('role', 'radiogroup');
+    grid.setAttribute('aria-label', tr('settings.themes.toggle'));
+    for (const theme of THEMES) {
+      const selected = draft.settings.theme === theme.id;
+      const tile = el('button', `px-theme-tile`);
+      tile.type = 'button';
+      tile.dataset.theme = theme.id;
+      tile.setAttribute('role', 'radio');
+      tile.setAttribute('aria-checked', String(selected));
+      tile.setAttribute('aria-pressed', String(selected));
+      tile.title = theme.name;
+
+      const preview = el('div', 'px-theme-preview');
+      preview.style.setProperty('--pv-bg', theme.preview.bg);
+      preview.style.setProperty('--pv-surface', theme.preview.surface);
+      preview.style.setProperty('--pv-primary', theme.preview.primary);
+      preview.style.setProperty('--pv-text', theme.preview.text);
+      preview.append(el('span', 'px-theme-bar'), el('span', 'px-theme-dot'));
+      const soft = el('span', 'px-theme-dot px-theme-dot--soft');
+      preview.append(soft);
+
+      const nameRow = el('span', 'px-theme-name');
+      nameRow.append(el('span', '', theme.name));
+      const check = el('span', 'px-theme-check px-icon');
+      check.innerHTML = icon('check', {size: 15});
+      nameRow.append(check);
+
+      tile.append(preview, nameRow);
+      tile.addEventListener('click', () => {
+        draft.settings.theme = theme.id;
+        onPreview(draft.settings);
+        render();
+      });
+      grid.append(tile);
+    }
+    drawerInner.append(grid);
+    drawer.append(drawerInner);
+    themesSection.append(drawer);
+    fragment.append(themesSection);
+
+    /* Search engine */
+    const search = section(tr('settings.search.title'), tr('settings.search.hint'));
+    const select = el('select', 'px-input px-select');
+    select.setAttribute('aria-label', tr('settings.search.title'));
+    for (const [id, config] of Object.entries(SEARCH_ENGINES)) {
+      const option = el('option', '', config.label);
+      option.value = id;
+      if (draft.settings.searchEngine === id) option.selected = true;
+      select.append(option);
+    }
+    select.addEventListener('change', () => {
+      draft.settings.searchEngine = select.value;
+    });
+    const selectField = field(select, 'search');
+    const caret = iconNode('chevron-down', 18);
+    caret.classList.add('px-field-caret');
+    selectField.append(caret);
+    search.append(selectField);
+    fragment.append(search);
+
+    /* Language */
+    const language = section(tr('settings.language.title'), tr('settings.language.hint'));
+    language.append(
+      segmented(
+        LANGUAGES.map((code) => ({
+          value: code,
+          label: code === 'ru' ? 'Русский' : 'English',
+        })),
+        draft.settings.language,
+        (value) => {
+          if (draft.settings.language === value) return;
+          draft.settings.language = value;
+          applyI18n(value);
+          onPreview(draft.settings);
+          render();
+        },
+      ),
+    );
+    fragment.append(language);
+
+    /* Clock */
+    const clock = section(tr('settings.clock.title'));
+    clock.append(
+      settingsRow(
+        tr('settings.clock.seconds'),
+        '',
+        switchControl(
+          tr('settings.clock.seconds'),
+          draft.settings.showSeconds,
+          (value) => {
+            draft.settings.showSeconds = value;
+          },
+          {hideLabel: true},
+        ),
+      ),
+    );
+    fragment.append(clock);
+
+    /* Link list details */
+    const links = section(tr('settings.links.title'));
+    links.append(
+      settingsRow(
+        tr('settings.links.showUrls'),
+        tr('settings.links.showUrlsHint'),
+        switchControl(
+          tr('settings.links.showUrls'),
+          draft.settings.showUrls,
+          (value) => {
+            draft.settings.showUrls = value;
+          },
+          {hideLabel: true},
+        ),
+      ),
+    );
+    fragment.append(links);
+
+    /* Artwork */
+    fragment.append(buildArtwork());
+    return fragment;
   }
 
-  function renderArtwork() {
-    const hero = getState().settings.hero;
-    const wrap = el('div', 'artwork');
+  function artworkLabel(hero) {
+    if (hero.type === 'builtin') {
+      return WALLPAPERS.find((wallpaper) => wallpaper.id === hero.id)?.name ?? hero.id;
+    }
+    if (hero.type === 'url') {
+      return tr('settings.artwork.linked', {url: hero.url});
+    }
+    if (hero.type === 'upload') {
+      return tr('settings.artwork.uploaded', {name: hero.name || 'image'});
+    }
+    return tr('settings.artwork.isDefault');
+  }
 
-    const preview = el('div', 'artwork__preview');
-    const image = document.createElement('img');
-    image.alt = 'Current artwork';
-    image.src = getHeroSrc?.() ?? 'cat.gif';
+  function buildArtwork() {
+    const node = section(tr('settings.artwork.title'), tr('settings.artwork.hint'));
+    const grid = el('div', 'px-artwork');
+
+    const preview = el('div', 'px-artwork-preview');
+    const image = el('img');
+    image.id = 'settings-artwork-image';
+    image.alt = '';
+    image.addEventListener('error', () => {
+      if (!image.src.endsWith('cat.gif')) image.src = 'cat.gif';
+    });
     preview.append(image);
 
-    const body = el('div', 'artwork__body');
-    body.append(el('p', 'artwork__name md-body-small', heroLabel(hero)));
+    const body = el('div', 'px-artwork-body');
+    const name = el('div', 'px-artwork-name');
+    const actions = el('div', 'px-artwork-actions');
+    const upload = el('input');
+    upload.type = 'file';
+    upload.accept = 'image/*';
+    upload.hidden = true;
 
-    const actions = el('div', 'artwork__actions');
-    actions.append(
-      textButton('upload', 'Upload image', () => heroFileInput.click()),
-      textButton('restart', 'Use default', () => resetHero()),
+    const uploadButton = textButton(
+      'upload',
+      tr('settings.artwork.upload'),
+      () => upload.click(),
+      'px-tonal',
     );
 
-    const urlRow = el('div', 'artwork__url-row');
-    const urlField = document.createElement('md-outlined-text-field');
-    urlField.className = 'artwork__url';
-    urlField.label = 'Image URL';
-    urlField.placeholder = 'https://example.com/art.gif';
-    urlField.value = hero.type === 'url' ? hero.url : '';
-    urlRow.append(
-      urlField,
-      textButton('link', 'Use URL', () => applyHeroUrl(urlField.value)),
+    upload.addEventListener('change', async () => {
+      const file = upload.files?.[0];
+      upload.value = '';
+      if (!file) return;
+      if (!file.type.startsWith('image/')) {
+        toast(tr('settings.artwork.notImage'));
+        return;
+      }
+      if (file.size > MAX_ARTWORK) {
+        toast(tr('settings.artwork.tooLarge'));
+        return;
+      }
+      try {
+        await saveHeroImage(file);
+        resetUploadUrl();
+        draft.settings.hero = {type: 'upload', url: '', name: file.name, id: ''};
+        paintArtwork();
+        toast(tr('settings.artwork.updated'));
+      } catch {
+        toast(tr('settings.artwork.failed'));
+      }
+    });
+
+    const urlRow = el('div', 'px-url-row');
+    const urlInput = textInput(
+      draft.settings.hero.type === 'url' ? draft.settings.hero.url : '',
+      {label: tr('settings.artwork.url'), placeholder: 'https://example.com/image.jpg'},
     );
+    const applyUrl = textButton(
+      'arrow-up-right',
+      tr('settings.artwork.useUrl'),
+      () => {
+        const value = safeUrl(urlInput.value);
+        if (!/^https?:/i.test(value)) {
+          toast(tr('settings.artwork.invalid'));
+          return;
+        }
+        draft.settings.hero = {type: 'url', url: value, name: value, id: ''};
+        paintArtwork();
+        toast(tr('settings.artwork.updated'));
+      },
+      'px-tonal',
+    );
+    urlRow.append(field(urlInput, 'link'), applyUrl);
 
-    body.append(actions, urlRow);
-    wrap.append(preview, body);
-    return wrap;
-  }
+    actions.append(uploadButton);
+    body.append(name, actions, upload, urlRow);
 
-  function heroLabel(hero) {
-    if (hero.type === 'upload') {
-      return hero.name ? `Uploaded: ${hero.name}` : 'Uploaded image';
+    const wallpapersTitle = el('div', 'px-settings-subhead', tr('settings.artwork.wallpapers'));
+    const wallpapers = el('div', 'px-wallpapers');
+    wallpapers.setAttribute('role', 'radiogroup');
+    wallpapers.setAttribute('aria-label', tr('settings.artwork.wallpapers'));
+
+    const makeWallpaper = (id, src, label) => {
+      const button = el('button', 'px-wallpaper');
+      button.type = 'button';
+      button.dataset.wallpaper = id;
+      button.setAttribute('role', 'radio');
+      button.setAttribute('aria-label', label);
+      button.title = label;
+      const thumb = el('img');
+      thumb.src = src;
+      thumb.alt = '';
+      thumb.loading = 'lazy';
+      button.append(thumb, el('span', 'px-wallpaper-name', label));
+      button.addEventListener('click', () => {
+        draft.settings.hero =
+          id === 'default'
+            ? {type: 'default', url: '', name: '', id: ''}
+            : {type: 'builtin', url: '', name: label, id};
+        paintArtwork();
+      });
+      return button;
+    };
+
+    wallpapers.append(makeWallpaper('default', 'cat.gif', tr('settings.artwork.default')));
+    for (const wallpaper of WALLPAPERS) {
+      wallpapers.append(makeWallpaper(wallpaper.id, wallpaper.file, wallpaper.name));
     }
-    if (hero.type === 'url') return `Linked: ${hero.url}`;
-    return 'Default: cat.gif';
+    body.append(wallpapersTitle, wallpapers);
+
+    grid.append(preview, body);
+    node.append(grid);
+    paintArtwork();
+    return node;
   }
 
-  async function updateHero(hero) {
-    await onHeroChange?.(hero);
-    if (draft) renderAppearance();
+  async function paintArtwork() {
+    const scope = main.querySelector('.px-artwork');
+    if (!scope || !draft) return;
+    const token = ++artToken;
+    const hero = draft.settings.hero;
+    const src = await artworkSrc(hero);
+    if (token !== artToken) return;
+    const image = scope.querySelector('#settings-artwork-image');
+    if (image) image.src = src;
+    const name = scope.querySelector('.px-artwork-name');
+    if (name) name.textContent = artworkLabel(hero);
+    for (const button of scope.querySelectorAll('[data-wallpaper]')) {
+      const id = button.dataset.wallpaper;
+      const pressed =
+        id === 'default'
+          ? hero.type === 'default'
+          : hero.type === 'builtin' && hero.id === id;
+      button.setAttribute('aria-pressed', String(pressed));
+      button.setAttribute('aria-checked', String(pressed));
+    }
   }
 
-  async function resetHero() {
-    await clearHeroImage();
-    await updateHero({type: 'default', url: '', name: ''});
-    toast('Default artwork restored');
+  /* ── Data ──────────────────────────────────────────────── */
+
+  function buildData() {
+    const node = section(tr('settings.tab.data'), tr('settings.data.hint'));
+    const actions = el('div', 'px-data-actions');
+
+    const exportButton = textButton(
+      'download',
+      tr('settings.data.export'),
+      () => {
+        const json = exportState(normalize(draft));
+        const blob = new Blob([json], {type: 'application/json'});
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = `startpage-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.append(anchor);
+        anchor.click();
+        anchor.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        toast(tr('settings.data.exported'));
+      },
+      'px-tonal',
+    );
+
+    const importInput = el('input');
+    importInput.type = 'file';
+    importInput.accept = 'application/json,.json';
+    importInput.hidden = true;
+
+    const importButton = textButton(
+      'upload',
+      tr('settings.data.import'),
+      () => importInput.click(),
+      'px-tonal',
+    );
+
+    importInput.addEventListener('change', async () => {
+      const file = importInput.files?.[0];
+      importInput.value = '';
+      if (!file) return;
+      let imported;
+      try {
+        imported = parseImport(await file.text());
+      } catch (error) {
+        const reason = error?.message;
+        toast(
+          reason === 'no-categories'
+            ? tr('settings.data.noCategories')
+            : reason === 'empty'
+              ? tr('settings.data.emptyImport')
+              : tr('settings.data.invalidJson'),
+        );
+        return;
+      }
+      const count = imported.categories.length;
+      const ok = await confirm({
+        title: tr('settings.data.importQ'),
+        message: tr('settings.data.importMsg', {n: count}),
+        confirmLabel: tr('settings.data.importAction'),
+      });
+      if (!ok) return;
+      draft = clone(imported);
+      themesOpen = Boolean(draft.settings.theme);
+      activeTab = 'links';
+      onPreview(draft.settings);
+      render();
+      toast(tr('settings.data.imported', {n: count}));
+    });
+
+    actions.append(exportButton, importButton, importInput);
+
+    const resetButton = textButton(
+      'restart',
+      tr('settings.data.reset'),
+      async () => {
+        const ok = await confirm({
+          title: tr('settings.data.resetQ'),
+          message: tr('settings.data.resetMsg'),
+          confirmLabel: tr('settings.data.resetAction'),
+          danger: true,
+        });
+        if (!ok) return;
+        draft.categories = clone(freshState().categories);
+        render();
+        toast(tr('settings.data.resetDone'));
+      },
+      'px-text-btn px-danger',
+    );
+
+    const heat = history.heatmap();
+    const historyButton = textButton(
+      'history',
+      tr('settings.data.history'),
+      async () => {
+        const ok = await confirm({
+          title: tr('settings.data.clearHistoryQ'),
+          message: tr('settings.data.clearHistoryMsg'),
+          confirmLabel: tr('settings.data.clearAction'),
+          danger: true,
+        });
+        if (!ok) return;
+        history.clear();
+        onHistoryCleared?.();
+        render();
+        toast(tr('settings.data.historyCleared'));
+      },
+      'px-text-btn px-danger',
+    );
+
+    const dangerRow = el('div', 'px-data-actions');
+    dangerRow.append(resetButton, historyButton);
+    node.append(actions, dangerRow);
+    node.append(el('p', 'px-data-note', tr('settings.data.historyHint', {opens: opensCount(lang(), heat.total)})));
+    node.append(el('p', 'px-data-note', tr('settings.data.storage')));
+    return node;
   }
 
-  function applyHeroUrl(value) {
-    const url = safeUrl(value);
-    if (!url) {
-      toast('Enter a valid image URL');
+  /* ── Lifecycle ─────────────────────────────────────────── */
+
+  async function save() {
+    if (!draft || busy) return;
+    busy = true;
+    try {
+      const message = tr('settings.data.saved');
+      const next = normalize(draft);
+      const result = await onSave(next);
+      if (result === false) return;
+      draft = clone(next);
+      base = clone(next);
+      finishClose(true);
+      toast(message);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function finishClose(saved) {
+    panel.classList.remove('open');
+    panel.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+    draft = null;
+    base = null;
+    onClose?.(saved);
+  }
+
+  async function close() {
+    if (!draft || busy) return;
+    if (isDirty()) {
+      const ok = await confirm({
+        title: tr('modal.discardQ'),
+        message: tr('modal.discardMsg'),
+        confirmLabel: tr('modal.discard'),
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    finishClose(false);
+  }
+
+  function open(tab = 'links') {
+    if (isOpen()) {
+      if (tab && tab !== activeTab) {
+        activeTab = tab;
+        render();
+      }
       return;
     }
-    let name = 'linked image';
-    try {
-      name = new URL(url).hostname;
-    } catch {
-      /* keep the generic label */
-    }
-    updateHero({type: 'url', url, name});
-    toast('Artwork updated');
-  }
-
-  heroFileInput.addEventListener('change', async () => {
-    const file = heroFileInput.files?.[0];
-    heroFileInput.value = '';
-    if (!file) return;
-    try {
-      if (!file.type.startsWith('image/')) {
-        throw new Error('Choose an image or GIF file.');
-      }
-      if (file.size > MAX_HERO_BYTES) {
-        throw new Error('Images must be 24 MB or smaller.');
-      }
-      await saveHeroImage(file);
-      await updateHero({type: 'upload', url: '', name: file.name});
-      toast('Artwork updated');
-    } catch (error) {
-      toast(error instanceof Error ? error.message : 'Could not use that image');
-    }
-  });
-
-  function renderData() {
-    dataPanel.querySelector('.settings-imported')?.remove();
-    if (importedNotice) {
-      const notice = el('p', 'settings-imported md-body-small', importedNotice);
-      dataPanel.append(notice);
-    }
-  }
-
-  function exportData() {
-    if (!draft) return;
-    const blob = new Blob([exportState(draft)], {type: 'application/json'});
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `startpage-${new Date().toISOString().slice(0, 10)}.json`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
-    toast('Exported bookmarks as JSON');
-  }
-
-  fileInput.addEventListener('change', async () => {
-    const file = fileInput.files?.[0];
-    if (!file || !draft) return;
-    try {
-      const text = await file.text();
-      const imported = parseImport(text);
-      const shouldImport = await confirm({
-        titleText: 'Import bookmarks?',
-        messageText: `${imported.categories.length} categories will replace the current draft. Press Save afterwards to keep them.`,
-        confirmLabel: 'Import',
-        danger: false,
-      });
-      if (!shouldImport || !draft) return;
-      draft.categories = imported.categories;
-      if (imported.settings) {
-        // Uploaded artwork lives in IndexedDB, so it never travels with JSON.
-        const {hero: _ignored, ...importedSettings} = imported.settings;
-        draft.settings = {...draft.settings, ...importedSettings};
-      }
-      importedNotice = `Imported ${imported.categories.length} categories. Review them and press Save.`;
-      renderCategories();
-      renderAppearance();
-      renderData();
-      toast('Bookmarks imported into the draft');
-    } catch (error) {
-      toast(error instanceof Error ? error.message : 'Could not import file');
-    } finally {
-      fileInput.value = '';
-    }
-  });
-
-  async function resetData() {
-    const shouldReset = await confirm({
-      titleText: 'Reset to defaults?',
-      messageText:
-        'All categories and links in this draft will be replaced with the default set.',
-      confirmLabel: 'Reset',
+    draft = clone(getState());
+    base = clone(draft);
+    activeTab = TABS.includes(tab) ? tab : 'links';
+    themesOpen = Boolean(draft.settings.theme);
+    panel.classList.add('open');
+    panel.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    render();
+    requestAnimationFrame(() => {
+      panel.querySelector('.px-nav-button.active')?.focus();
     });
-    if (!shouldReset) return;
-    const next = freshState();
-    draft = next;
-    importedNotice = 'Defaults restored. Press Save to keep them.';
-    renderCategories();
-    renderAppearance();
-    renderData();
   }
 
-  function commit() {
-    if (!draft) return;
-
-    const categories = draft.categories.map((category) => ({
-      ...category,
-      title: category.title.trim() || 'Untitled',
-      links: category.links
-        .map((link) => ({
-          ...link,
-          text: link.text.trim(),
-          url: safeUrl(link.url),
-        }))
-        .filter((link) => link.url),
-    }));
-
-    const next = normalize({
-      settings: {...draft.settings, hero: getState().settings.hero},
-      categories,
-    });
-    onSave(next);
-    dialog.close();
-    toast('Settings saved');
-  }
+  saveButton.addEventListener('click', save);
+  backButton.addEventListener('click', close);
 
   return {
-    /**
-     * @param {number} tabIndex
-     * @param {{newLink?: boolean}} [options]
-     */
-    open(tabIndex = 0, {newLink = false} = {}) {
-      draft = clone(getState());
-      activeTab = tabIndex;
-      importedNotice = '';
-
-      tabs.activeTabIndex = tabIndex;
-      renderCategories();
-      renderAppearance();
-      renderData();
-      syncPanels();
-
-      let createdLink = null;
-      if (newLink) {
-        if (draft.categories.length === 0) {
-          draft.categories.push({
-            id: uid('cat'),
-            title: 'New category',
-            links: [],
-          });
-        }
-        const target =
-          draft.categories.find((category) => category.links.length > 0) ??
-          draft.categories[0];
-        if (target) {
-          createdLink = {
-            id: uid('link'),
-            text: '',
-            url: '',
-            starred: false,
-          };
-          target.links.push(createdLink);
-          renderCategories();
-        }
-      }
-
-      dialog.show();
-
-      if (createdLink) {
-        focusAfterRender(
-          `.settings-link[data-link="${CSS.escape(createdLink.id)}"] md-outlined-text-field`,
-          {scroll: true},
-        );
-      }
+    open,
+    close,
+    isOpen,
+    openTab: open,
+    get isDirty() {
+      return isDirty();
     },
   };
 }
