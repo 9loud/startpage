@@ -52,7 +52,7 @@ const desktop = await browser.newContext({
   colorScheme: 'dark',
 });
 const page = await newPage(desktop);
-await page.goto(BASE, {waitUntil: 'networkidle'});
+await page.goto(BASE, {waitUntil: 'domcontentloaded'});
 await page.waitForFunction(() => document.documentElement.dataset.ready === 'true');
 await page.waitForTimeout(400);
 
@@ -63,7 +63,7 @@ const boot = await page.evaluate(() => ({
   lang: document.documentElement.lang,
   links: document.querySelectorAll('.px-link').length,
   chips: document.querySelectorAll('#bookmark-filters .px-chip').length,
-  heat: document.querySelectorAll('#heatmap .px-cell').length,
+  heat: document.querySelectorAll('#heatmap .px-cell:not(.px-void)').length,
   heatVoid: document.querySelectorAll('#heatmap .px-void').length,
   font: getComputedStyle(document.body).fontFamily,
   bg: getComputedStyle(document.body).backgroundColor,
@@ -378,7 +378,7 @@ check('light mode has no horizontal overflow', savedMain.scrollWidth <= savedMai
 await page.screenshot({path: `${OUT}/qa-desktop-ru-light.png`, fullPage: true});
 
 /* Reload persistence */
-await page.reload({waitUntil: 'networkidle'});
+await page.reload({waitUntil: 'domcontentloaded'});
 await page.waitForFunction(() => document.documentElement.dataset.ready === 'true');
 await page.waitForTimeout(500);
 const reloaded = await page.evaluate(() => ({
@@ -416,7 +416,7 @@ const phoneContext = await browser.newContext({
   hasTouch: true,
 });
 const phone = await newPage(phoneContext);
-await phone.goto(BASE, {waitUntil: 'networkidle'});
+await phone.goto(BASE, {waitUntil: 'domcontentloaded'});
 await phone.waitForFunction(() => document.documentElement.dataset.ready === 'true');
 await phone.waitForTimeout(400);
 
